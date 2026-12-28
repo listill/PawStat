@@ -495,13 +495,12 @@ private struct TertiaryNetworkDetailView: View {
     @ObservedObject var controller: AppController
     let theme: PawTheme
 
-    @State private var inspection: NetworkInspectionSnapshot = NetworkDetailInspector.capture()
+    @State private var inspection: NetworkInspectionSnapshot? = nil
     @State private var selectedIfName: String? = nil
     @State private var copiedKey: String? = nil
 
-    private let refreshTimer = Timer.publish(every: 2.5, on: .main, in: .common).autoconnect()
-
     private var activeInterface: NetworkInterfaceDetail? {
+        guard let inspection else { return nil }
         if let sel = selectedIfName,
            let match = inspection.interfaces.first(where: { $0.name == sel }) {
             return match
@@ -513,30 +512,48 @@ private struct TertiaryNetworkDetailView: View {
         return inspection.interfaces.first(where: { $0.isPrimary }) ?? inspection.interfaces.first
     }
 
+    private func refreshAsync() async {
+        let captured = await Task.detached(priority: .utility) {
+            NetworkDetailInspector.capture()
+        }.value
+        guard !Task.isCancelled else { return }
+        inspection = captured
+        if selectedIfName == nil {
+            selectedIfName = preferredInterface ?? captured.primaryInterface ?? captured.interfaces.first?.name
+        }
+    }
+
     var body: some View {
         let _ = controller.appLanguage
         VStack(alignment: .leading, spacing: 10) {
             headerBar
-            interfaceSwitcher
-            if let iface = activeInterface {
-                addressCard(iface)
-            }
-            if let wifi = inspection.wifi, activeInterface == nil || activeInterface?.name == wifi.interfaceName {
-                wifiRadioCard(wifi)
-            }
-            dnsAndProxyCard
-            if let iface = activeInterface {
-                trafficAndSettingsCard(iface)
+            if let inspection {
+                interfaceSwitcher(inspection)
+                if let iface = activeInterface {
+                    addressCard(iface)
+                }
+                if let wifi = inspection.wifi, activeInterface == nil || activeInterface?.name == wifi.interfaceName {
+                    wifiRadioCard(wifi)
+                }
+                dnsAndProxyCard(inspection)
+                if let iface = activeInterface {
+                    trafficAndSettingsCard(iface)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(L("正在读取网卡信息…", "Inspecting network interfaces…"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(theme.textMuted)
+                }
+                .padding(.vertical, 12)
             }
         }
-        .onAppear {
-            inspection = NetworkDetailInspector.capture()
-            if selectedIfName == nil {
-                selectedIfName = preferredInterface ?? inspection.primaryInterface ?? inspection.interfaces.first?.name
+        .task {
+            while !Task.isCancelled {
+                await refreshAsync()
+                try? await Task.sleep(for: .seconds(3.0))
             }
-        }
-        .onReceive(refreshTimer) { _ in
-            inspection = NetworkDetailInspector.capture()
         }
     }
 
@@ -548,7 +565,7 @@ private struct TertiaryNetworkDetailView: View {
                 .lineLimit(1)
             Spacer(minLength: 4)
             Button {
-                inspection = NetworkDetailInspector.capture()
+                Task { await refreshAsync() }
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 10, weight: .semibold))
@@ -565,7 +582,7 @@ private struct TertiaryNetworkDetailView: View {
     }
 
     @ViewBuilder
-    private var interfaceSwitcher: some View {
+    private func interfaceSwitcher(_ inspection: NetworkInspectionSnapshot) -> some View {
         if !inspection.interfaces.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 5) {
@@ -626,7 +643,7 @@ private struct TertiaryNetworkDetailView: View {
                 if let mask = iface.netmask {
                     TertiaryCopyableRow(label: L("子网掩码", "Subnet Mask"), value: mask, theme: theme, copiedKey: $copiedKey)
                 }
-                if iface.isPrimary, let router = inspection.routerIp {
+                if iface.isPrimary, let router = inspection?.routerIp {
                     TertiaryCopyableRow(label: L("默认网关", "Router"), value: router, theme: theme, copiedKey: $copiedKey)
                 }
                 if let v6 = iface.ipv6Global {
@@ -726,7 +743,7 @@ private struct TertiaryNetworkDetailView: View {
         }
     }
 
-    private var dnsAndProxyCard: some View {
+    private func dnsAndProxyCard(_ inspection: NetworkInspectionSnapshot) -> some View {
         TertiaryCard(
             title: L("DNS 与系统代理", "DNS & System Proxy"),
             trailingBadge: inspection.proxies.hasAnyProxy ? L("代理已启用", "Proxy Active") : L("直连", "Direct"),
@@ -1369,15 +1386,64 @@ private struct TertiaryProcessInspectorView: View {
     @State private var confirmForceQuit: Bool = false
     @State private var statusBanner: String? = nil
 
-    private let refreshTimer = Timer.publish(every: 2.0, on: .main, in: .common).autoconnect()
-
-    private func reload() {
-        detail = ProcessDetailInspector.inspect(
-            label: label,
-            primaryPid: primaryPid,
+    /// Lightweight zero-syscall seed rendered immediately on frame 1 while background inspection runs.
+    private var fallbackSeed: ProcessInspectionSnapshot {
+        let live = controller.snapshot.topProcesses
+        let targetNorm = ProcessMetrics.normalizedGroupLabel(for: label).lowercased()
+        let matching = live.filter { proc in
+            if !isGrouped { return proc.pid == primaryPid }
+            let norm = ProcessMetrics.normalizedGroupLabel(for: proc.label).lowercased()
+            return proc.pid == primaryPid || norm == targetNorm || proc.label.lowercased() == label.lowercased()
+        }
+        let members = matching.map { proc in
+            ProcessMemberDetail(
+                pid: proc.pid,
+                parentPid: 0,
+                name: proc.name,
+                executablePath: nil,
+                cpuPercent: proc.cpuPercent,
+                memoryBytes: proc.memoryBytes,
+                threadCount: 1,
+                architecture: "Apple Silicon",
+                cpuTimeSeconds: 0,
+                isMainApp: proc.pid == primaryPid
+            )
+        }
+        let totalCpu = (members.reduce(0.0) { $0 + $1.cpuPercent } * 10).rounded() / 10
+        let totalMem = members.reduce(UInt64(0)) { $0 &+ $1.memoryBytes }
+        return ProcessInspectionSnapshot(
+            groupLabel: label,
             isGrouped: isGrouped,
-            liveProcesses: controller.snapshot.topProcesses
+            primaryPid: primaryPid,
+            bundlePath: nil,
+            executablePath: nil,
+            architecture: "Apple Silicon",
+            totalCpuPercent: totalCpu,
+            totalMemoryBytes: totalMem,
+            totalThreads: max(1, members.count),
+            members: members,
+            canTerminate: false
         )
+    }
+
+    private func reloadAsync(scanAllSystemPids: Bool) async {
+        let live = controller.snapshot.topProcesses
+        let knownPids = detail?.members.map(\.pid) ?? []
+        let targetLabel = label
+        let targetPid = primaryPid
+        let grouped = isGrouped
+        let inspected = await Task.detached(priority: .utility) {
+            ProcessDetailInspector.inspect(
+                label: targetLabel,
+                primaryPid: targetPid,
+                isGrouped: grouped,
+                liveProcesses: live,
+                knownMemberPids: knownPids,
+                scanAllSystemPids: scanAllSystemPids
+            )
+        }.value
+        guard !Task.isCancelled else { return }
+        detail = inspected
     }
 
     private func formatCPUTime(_ seconds: Double) -> String {
@@ -1391,12 +1457,7 @@ private struct TertiaryProcessInspectorView: View {
 
     var body: some View {
         let _ = controller.appLanguage
-        let info = detail ?? ProcessDetailInspector.inspect(
-            label: label,
-            primaryPid: primaryPid,
-            isGrouped: isGrouped,
-            liveProcesses: controller.snapshot.topProcesses
-        )
+        let info = detail ?? fallbackSeed
         let isRosetta = info.architecture.contains("Rosetta")
 
         VStack(alignment: .leading, spacing: 10) {
@@ -1469,7 +1530,10 @@ private struct TertiaryProcessInspectorView: View {
                                 let pids = info.members.map(\.pid)
                                 if ProcessDetailInspector.terminate(pids: pids, force: false) {
                                     statusBanner = L("已发送退出信号", "Quit signal sent")
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { reload() }
+                                    Task {
+                                        try? await Task.sleep(for: .milliseconds(600))
+                                        await reloadAsync(scanAllSystemPids: false)
+                                    }
                                 }
                             } label: {
                                 Text(L("退出", "Quit"))
@@ -1490,7 +1554,10 @@ private struct TertiaryProcessInspectorView: View {
                                     if ProcessDetailInspector.terminate(pids: pids, force: true) {
                                         statusBanner = L("已强制结束进程", "Process force-quit")
                                         confirmForceQuit = false
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { reload() }
+                                        Task {
+                                            try? await Task.sleep(for: .milliseconds(400))
+                                            await reloadAsync(scanAllSystemPids: false)
+                                        }
                                     }
                                 } else {
                                     confirmForceQuit = true
@@ -1575,8 +1642,14 @@ private struct TertiaryProcessInspectorView: View {
                 }
             }
         }
-        .onAppear { reload() }
-        .onReceive(refreshTimer) { _ in reload() }
+        .task {
+            var isFirstPass = true
+            while !Task.isCancelled {
+                await reloadAsync(scanAllSystemPids: isFirstPass)
+                isFirstPass = false
+                try? await Task.sleep(for: .seconds(3.0))
+            }
+        }
     }
 
     private func procKPI(_ label: String, _ value: String, _ color: Color) -> some View {

@@ -200,9 +200,10 @@ struct GuardianFocusView: View {
                         Text(L("集成进顶部菜单栏图标旁", "Show Next to Menu Bar Pet Icon"))
                             .font(.system(size: 12.5, weight: .bold))
                             .foregroundStyle(inkPrimary)
-                        Text(L("专注倒计时、小憩睡觉、长任务与音乐动态紧贴宠物图标显示，零额外浮窗", "Displays focus timer, nap, long-task & music pills right beside your pet icon — zero extra popups."))
+                        Text(L("专注倒计时、小憩睡觉、长任务与音乐动态紧贴宠物图标显示，零额外浮窗（刘海屏空间紧张时可在「设置 → 菜单栏」开启「刘海屏仅显示圆角图标」避免挤出系统实时活动）", "Displays focus timer, nap, long-task & music pills right beside your pet icon. On notched displays, enable \"Icon Only on Notch\" in Settings → Menu Bar to avoid crowding macOS Live Activities."))
                             .font(.system(size: 11))
                             .foregroundStyle(inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     pixelSwitch(isOn: Binding(

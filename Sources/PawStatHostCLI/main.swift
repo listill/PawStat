@@ -48,7 +48,7 @@ struct PawStatHostCLI {
         let tx = ByteFormatter.formatSpeed(snap.network.txBytesPerSec)
         print(
             "[\(snap.petActivityState.shortCode)] \(snap.hostName) (\(snap.chipName)) | " +
-            "CPU \(snap.cpu.totalPercent)% (P:\(snap.cpu.pCorePercent)% E:\(snap.cpu.eCorePercent)%) | " +
+            "CPU \(snap.cpu.totalPercent)% (\(snap.cpu.tierSummaries.map { "\($0.tier.shortPrefix):\($0.percent)%" }.joined(separator: " "))) | " +
             "GPU \(snap.gpu.utilizationPercent)% | MEM \(memUsed)/\(memTotal) [\(snap.memory.pressure.rawValue)] | " +
             "\(snap.power.totalWatts)W \(snap.thermal.socCelsius)°C | NET ↓\(rx) ↑\(tx)"
         )

@@ -348,7 +348,78 @@ struct BluetoothPeripheralRowView: View {
 
 // MARK: - Signature PawStat Pixel-Block Meters & Oscilloscope Telemetry Line Charts (Zero Circular Rings!)
 
-/// Discrete horizontal LED pixel-block bar (signature PawStat hardware rack aesthetic).
+/// Lightweight CoreGraphics drawing surface that bypasses SwiftUI `Canvas` / Metal `RenderBox`,
+/// preventing macOS 26/27 from allocating a 4 MB volatile GPU tile pool per chart or bar.
+struct CoreGraphicsDrawView: NSViewRepresentable {
+    let redrawKey: String
+    let drawBlock: (CGContext, CGRect) -> Void
+
+    final class DrawNSView: NSView {
+        var redrawKey: String = ""
+        var drawBlock: ((CGContext, CGRect) -> Void)?
+
+        override var isFlipped: Bool { true }
+        override var isOpaque: Bool { false }
+
+        override func draw(_ dirtyRect: NSRect) {
+            guard let cg = NSGraphicsContext.current?.cgContext else { return }
+            drawBlock?(cg, bounds)
+        }
+    }
+
+    func makeNSView(context: Context) -> DrawNSView {
+        let v = DrawNSView()
+        v.wantsLayer = true
+        v.layerContentsRedrawPolicy = .onSetNeedsDisplay
+        v.redrawKey = redrawKey
+        v.drawBlock = drawBlock
+        return v
+    }
+
+    func updateNSView(_ nsView: DrawNSView, context: Context) {
+        nsView.drawBlock = drawBlock
+        if nsView.redrawKey != redrawKey {
+            nsView.redrawKey = redrawKey
+            nsView.needsDisplay = true
+        }
+    }
+
+    static func cgColor(_ color: Color, alpha: CGFloat? = nil) -> CGColor {
+        let base = NSColor(color)
+        if let alpha {
+            return base.withAlphaComponent(alpha).cgColor
+        }
+        return base.cgColor
+    }
+
+    nonisolated static func fillVerticalGradient(
+        in cg: CGContext,
+        path: CGPath,
+        topColor: CGColor,
+        bottomColor: CGColor,
+        topY: CGFloat,
+        bottomY: CGFloat
+    ) {
+        cg.saveGState()
+        cg.addPath(path)
+        cg.clip()
+        if let grad = CGGradient(
+            colorsSpace: CGColorSpaceCreateDeviceRGB(),
+            colors: [topColor, bottomColor] as CFArray,
+            locations: [0.0, 1.0]
+        ) {
+            cg.drawLinearGradient(
+                grad,
+                start: CGPoint(x: 0, y: topY),
+                end: CGPoint(x: 0, y: bottomY),
+                options: []
+            )
+        }
+        cg.restoreGState()
+    }
+}
+
+/// Discrete horizontal LED pixel-block bar rendered via pure CoreGraphics (0 Metal RenderBox pools).
 struct PixelSegmentBar: View {
     let progress: Double // 0...1
     let segments: Int
@@ -358,19 +429,30 @@ struct PixelSegmentBar: View {
     var spacing: CGFloat = 2
 
     var body: some View {
-        let filled = Int(round(min(1, max(0, progress)) * Double(segments)))
-        HStack(spacing: spacing) {
-            ForEach(0..<segments, id: \.self) { idx in
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(idx < filled ? activeColor : trackColor)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: height)
+        let count = max(1, segments)
+        let filled = Int(round(min(1, max(0, progress)) * Double(count)))
+        let activeCG = CoreGraphicsDrawView.cgColor(activeColor)
+        let trackCG = CoreGraphicsDrawView.cgColor(trackColor)
+        let key = "\(filled)/\(count)/\(Int(height))/\(activeCG.components?.first ?? 0)/\(trackCG.components?.first ?? 0)"
+
+        CoreGraphicsDrawView(redrawKey: key) { cg, rect in
+            guard rect.width > 0, rect.height > 0 else { return }
+            let totalGap = spacing * CGFloat(max(0, count - 1))
+            let segW = max(1, (rect.width - totalGap) / CGFloat(count))
+            for idx in 0..<count {
+                let x = CGFloat(idx) * (segW + spacing)
+                let box = CGRect(x: x, y: 0, width: segW, height: rect.height)
+                cg.setFillColor(idx < filled ? activeCG : trackCG)
+                cg.addPath(CGPath(roundedRect: box, cornerWidth: 1.5, cornerHeight: 1.5, transform: nil))
+                cg.fillPath()
             }
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
     }
 }
 
-/// Multi-category 2D Pixel Matrix (e.g., 20×3 = 60 blocks for Unified Memory: Active / Wired / Compressed / Free).
+/// Multi-category 2D Pixel Matrix (e.g., 20×3 = 60 blocks) rendered via pure CoreGraphics (0 Metal RenderBox pools).
 struct PixelMemoryMatrix: View {
     let columns: Int
     let rows: Int
@@ -383,34 +465,52 @@ struct PixelMemoryMatrix: View {
     let emptyColor: Color
 
     var body: some View {
-        let total = columns * rows
+        let cols = max(1, columns)
+        let rowCount = max(1, rows)
+        let total = cols * rowCount
         let activeCount = Int(round(min(1, max(0, activeFraction)) * Double(total)))
         let wiredCount = Int(round(min(1 - activeFraction, max(0, wiredFraction)) * Double(total)))
         let compCount = Int(round(min(1 - activeFraction - wiredFraction, max(0, compressedFraction)) * Double(total)))
+        let cellH: CGFloat = 8
+        let gap: CGFloat = 2.5
+        let totalH = CGFloat(rowCount) * cellH + CGFloat(max(0, rowCount - 1)) * gap
 
-        VStack(spacing: 2.5) {
-            ForEach(0..<rows, id: \.self) { r in
-                HStack(spacing: 2.5) {
-                    ForEach(0..<columns, id: \.self) { c in
-                        let idx = r * columns + c
-                        let cellColor: Color = {
-                            if idx < activeCount { return activeColor }
-                            if idx < activeCount + wiredCount { return wiredColor }
-                            if idx < activeCount + wiredCount + compCount { return compressedColor }
-                            return emptyColor
-                        }()
-                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                            .fill(cellColor)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 8)
+        let activeCG = CoreGraphicsDrawView.cgColor(activeColor)
+        let wiredCG = CoreGraphicsDrawView.cgColor(wiredColor)
+        let compCG = CoreGraphicsDrawView.cgColor(compressedColor)
+        let emptyCG = CoreGraphicsDrawView.cgColor(emptyColor)
+        let key = "\(activeCount):\(wiredCount):\(compCount):\(cols)x\(rowCount):\(emptyCG.components?.first ?? 0)"
+
+        CoreGraphicsDrawView(redrawKey: key) { cg, rect in
+            guard rect.width > 0, rect.height > 0 else { return }
+            let cellW = max(1, (rect.width - gap * CGFloat(max(0, cols - 1))) / CGFloat(cols))
+            for r in 0..<rowCount {
+                let y = CGFloat(r) * (cellH + gap)
+                for c in 0..<cols {
+                    let idx = r * cols + c
+                    let fillCG: CGColor
+                    if idx < activeCount {
+                        fillCG = activeCG
+                    } else if idx < activeCount + wiredCount {
+                        fillCG = wiredCG
+                    } else if idx < activeCount + wiredCount + compCount {
+                        fillCG = compCG
+                    } else {
+                        fillCG = emptyCG
                     }
+                    let x = CGFloat(c) * (cellW + gap)
+                    cg.setFillColor(fillCG)
+                    cg.addPath(CGPath(roundedRect: CGRect(x: x, y: y, width: cellW, height: cellH), cornerWidth: 1.5, cornerHeight: 1.5, transform: nil))
+                    cg.fillPath()
                 }
             }
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: totalH)
     }
 }
 
-/// Windows Task Manager "Logical Processors" style mini scrolling oscilloscope line-graph tile.
+/// Windows Task Manager "Logical Processors" style mini scrolling oscilloscope line-graph tile (pure CoreGraphics).
 struct CoreLineGraphTile: View {
     let label: String
     let values: [Double]
@@ -421,31 +521,41 @@ struct CoreLineGraphTile: View {
     var showPercent: Bool = false
 
     var body: some View {
+        let series = values.count >= 2 ? values : [currentPercent, currentPercent]
+        let strokeCG = CoreGraphicsDrawView.cgColor(strokeColor)
+        let topGradCG = CoreGraphicsDrawView.cgColor(strokeColor, alpha: theme.isDark ? 0.30 : 0.20)
+        let botGradCG = CoreGraphicsDrawView.cgColor(strokeColor, alpha: 0.03)
+        let gridCG = CoreGraphicsDrawView.cgColor(theme.borderSubtle)
+        let lastVal = Int((series.last ?? currentPercent).rounded())
+        let midVal = Int((series[series.count / 2]).rounded())
+        let firstVal = Int((series.first ?? currentPercent).rounded())
+        let key = "\(theme.isDark ? 1 : 0)|\(series.count)|\(firstVal)|\(midVal)|\(lastVal)|\(Int(currentPercent.rounded()))"
+
         ZStack(alignment: .topLeading) {
-            Canvas { ctx, size in
-                let w = size.width
-                let h = size.height
+            CoreGraphicsDrawView(redrawKey: key) { cg, rect in
+                let w = rect.width
+                let h = rect.height
+                guard w > 1, h > 1 else { return }
                 let padTop: CGFloat = 11
                 let padBottom: CGFloat = 2
                 let usableH = max(4, h - padTop - padBottom)
 
                 // Subtle 2×2 oscilloscope internal gridlines
-                let gridStyle = StrokeStyle(lineWidth: 0.6, dash: [1.5, 1.5])
-                var hLine = Path()
+                cg.saveGState()
+                cg.setStrokeColor(gridCG)
+                cg.setLineWidth(0.6)
+                cg.setLineDash(phase: 0, lengths: [1.5, 1.5])
                 let midY = padTop + usableH * 0.5
-                hLine.move(to: CGPoint(x: 0, y: midY))
-                hLine.addLine(to: CGPoint(x: w, y: midY))
-                ctx.stroke(hLine, with: .color(theme.borderSubtle), style: gridStyle)
-
-                var vLine = Path()
+                cg.move(to: CGPoint(x: 0, y: midY))
+                cg.addLine(to: CGPoint(x: w, y: midY))
                 let midX = w * 0.5
-                vLine.move(to: CGPoint(x: midX, y: 0))
-                vLine.addLine(to: CGPoint(x: midX, y: h))
-                ctx.stroke(vLine, with: .color(theme.borderSubtle), style: gridStyle)
+                cg.move(to: CGPoint(x: midX, y: 0))
+                cg.addLine(to: CGPoint(x: midX, y: h))
+                cg.strokePath()
+                cg.restoreGState()
 
-                let series = values.count >= 2 ? values : [currentPercent, currentPercent]
-                var linePath = Path()
-                var areaPath = Path()
+                let linePath = CGMutablePath()
+                let areaPath = CGMutablePath()
                 for (i, v) in series.enumerated() {
                     let x = (CGFloat(i) / CGFloat(max(1, series.count - 1))) * w
                     let norm = max(0, min(1, v / 100.0))
@@ -462,19 +572,23 @@ struct CoreLineGraphTile: View {
                 areaPath.addLine(to: CGPoint(x: w, y: h))
                 areaPath.closeSubpath()
 
-                let grad = Gradient(colors: [
-                    strokeColor.opacity(theme.isDark ? 0.30 : 0.20),
-                    strokeColor.opacity(0.03)
-                ])
-                ctx.fill(
-                    areaPath,
-                    with: .linearGradient(grad, startPoint: CGPoint(x: 0, y: padTop), endPoint: CGPoint(x: 0, y: h))
+                CoreGraphicsDrawView.fillVerticalGradient(
+                    in: cg,
+                    path: areaPath,
+                    topColor: topGradCG,
+                    bottomColor: botGradCG,
+                    topY: padTop,
+                    bottomY: h
                 )
-                ctx.stroke(
-                    linePath,
-                    with: .color(strokeColor),
-                    style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round)
-                )
+
+                cg.saveGState()
+                cg.addPath(linePath)
+                cg.setStrokeColor(strokeCG)
+                cg.setLineWidth(1.25)
+                cg.setLineCap(.round)
+                cg.setLineJoin(.round)
+                cg.strokePath()
+                cg.restoreGState()
             }
 
             HStack(spacing: 2) {
@@ -506,7 +620,7 @@ struct CoreLineGraphTile: View {
 }
 
 /// Crisp interactive dual- or single-series oscilloscope telemetry line chart with subtle gridlines,
-/// soft area fill, and live mouse-hover crosshair + timestamp/value readout pill (zero circular rings!).
+/// soft area fill, and live mouse-hover crosshair + timestamp/value readout pill (pure CoreGraphics).
 struct DualTelemetryLineChart: View {
     let primary: [Double]
     var secondary: [Double] = []
@@ -595,22 +709,39 @@ struct DualTelemetryLineChart: View {
                 return CGFloat(idx) / CGFloat(primary.count - 1) < 0.48
             }()
 
+            let gridCG = CoreGraphicsDrawView.cgColor(theme.borderSubtle)
+            let primaryCG = CoreGraphicsDrawView.cgColor(primaryColor)
+            let primaryTopCG = CoreGraphicsDrawView.cgColor(primaryColor, alpha: theme.isDark ? 0.24 : 0.16)
+            let primaryBotCG = CoreGraphicsDrawView.cgColor(primaryColor, alpha: 0.01)
+            let primaryHaloCG = CoreGraphicsDrawView.cgColor(primaryColor, alpha: 0.28)
+            let secondaryCG = CoreGraphicsDrawView.cgColor(secondaryColor)
+            let secondaryHaloCG = CoreGraphicsDrawView.cgColor(secondaryColor, alpha: 0.26)
+            let crosshairCG = CoreGraphicsDrawView.cgColor(theme.textPrimary, alpha: 0.45)
+            let pLast = Int((primary.last ?? 0) * 10)
+            let sLast = Int((secondary.last ?? 0) * 10)
+            let key = "\(theme.isDark ? 1 : 0)|\(primary.count)|\(pLast)|\(sLast)|\(Int(maxVal))|\(activeIdx ?? -1)|\(timestamps.last ?? 0)"
+
             ZStack(alignment: placeOnRight ? .topTrailing : .topLeading) {
-                Canvas { ctx, size in
-                    let w = size.width
-                    let h = size.height
+                CoreGraphicsDrawView(redrawKey: key) { cg, rect in
+                    let w = rect.width
+                    let h = rect.height
+                    guard w > 1, h > 1 else { return }
                     let padY: CGFloat = 4
                     let usableH = max(1, h - padY * 2)
                     let denom = max(0.001, maxVal)
 
                     // Subtle horizontal oscilloscope gridlines (25% / 50% / 75%)
+                    cg.saveGState()
+                    cg.setStrokeColor(gridCG)
+                    cg.setLineWidth(0.8)
+                    cg.setLineDash(phase: 0, lengths: [2, 2])
                     for step in 1...3 {
                         let gy = padY + usableH * CGFloat(step) / 4.0
-                        var gPath = Path()
-                        gPath.move(to: CGPoint(x: 0, y: gy))
-                        gPath.addLine(to: CGPoint(x: w, y: gy))
-                        ctx.stroke(gPath, with: .color(theme.borderSubtle), style: StrokeStyle(lineWidth: 0.8, dash: [2, 2]))
+                        cg.move(to: CGPoint(x: 0, y: gy))
+                        cg.addLine(to: CGPoint(x: w, y: gy))
                     }
+                    cg.strokePath()
+                    cg.restoreGState()
 
                     func xPos(index: Int, count: Int) -> CGFloat {
                         if count <= 1 { return w - 4 }
@@ -622,39 +753,47 @@ struct DualTelemetryLineChart: View {
                         return h - padY - CGFloat(norm) * usableH
                     }
 
-                    func drawSeries(_ values: [Double], color: Color, fillArea: Bool, dashed: Bool) {
+                    func drawSeries(_ values: [Double], strokeCG: CGColor, fillArea: Bool, dashed: Bool) {
                         guard !values.isEmpty else { return }
 
                         if values.count == 1 {
                             let y = yPos(value: values[0])
-                            var linePath = Path()
+                            let linePath = CGMutablePath()
                             linePath.move(to: CGPoint(x: 0, y: y))
                             linePath.addLine(to: CGPoint(x: w - 4, y: y))
                             if fillArea {
-                                var areaPath = Path()
+                                let areaPath = CGMutablePath()
                                 areaPath.move(to: CGPoint(x: 0, y: h))
                                 areaPath.addLine(to: CGPoint(x: 0, y: y))
                                 areaPath.addLine(to: CGPoint(x: w - 4, y: y))
                                 areaPath.addLine(to: CGPoint(x: w - 4, y: h))
                                 areaPath.closeSubpath()
-                                let grad = Gradient(colors: [
-                                    color.opacity(theme.isDark ? 0.20 : 0.14),
-                                    color.opacity(0.01)
-                                ])
-                                ctx.fill(areaPath, with: .linearGradient(grad, startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: h)))
+                                CoreGraphicsDrawView.fillVerticalGradient(
+                                    in: cg,
+                                    path: areaPath,
+                                    topColor: primaryTopCG,
+                                    bottomColor: primaryBotCG,
+                                    topY: 0,
+                                    bottomY: h
+                                )
                             }
-                            ctx.stroke(
-                                linePath,
-                                with: .color(color.opacity(0.75)),
-                                style: StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: [3, 3])
-                            )
-                            let sqRect = CGRect(x: w - 6.5, y: y - 2.5, width: 5, height: 5)
-                            ctx.fill(Path(roundedRect: sqRect, cornerRadius: 1.2), with: .color(color))
+                            cg.saveGState()
+                            cg.addPath(linePath)
+                            cg.setStrokeColor(strokeCG)
+                            cg.setLineWidth(1.4)
+                            cg.setLineCap(.round)
+                            cg.setLineDash(phase: 0, lengths: [3, 3])
+                            cg.strokePath()
+                            cg.restoreGState()
+
+                            cg.setFillColor(strokeCG)
+                            cg.addPath(CGPath(roundedRect: CGRect(x: w - 6.5, y: y - 2.5, width: 5, height: 5), cornerWidth: 1.2, cornerHeight: 1.2, transform: nil))
+                            cg.fillPath()
                             return
                         }
 
-                        var linePath = Path()
-                        var areaPath = Path()
+                        let linePath = CGMutablePath()
+                        let areaPath = CGMutablePath()
                         var lastPt = CGPoint.zero
 
                         for (i, v) in values.enumerated() {
@@ -672,52 +811,68 @@ struct DualTelemetryLineChart: View {
                         if fillArea {
                             areaPath.addLine(to: CGPoint(x: w, y: h))
                             areaPath.closeSubpath()
-                            let grad = Gradient(colors: [
-                                color.opacity(theme.isDark ? 0.24 : 0.16),
-                                color.opacity(0.01)
-                            ])
-                            ctx.fill(areaPath, with: .linearGradient(grad, startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: h)))
+                            CoreGraphicsDrawView.fillVerticalGradient(
+                                in: cg,
+                                path: areaPath,
+                                topColor: primaryTopCG,
+                                bottomColor: primaryBotCG,
+                                topY: 0,
+                                bottomY: h
+                            )
                         }
-                        let style = dashed
-                            ? StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round, dash: [3, 2])
-                            : StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
-                        ctx.stroke(linePath, with: .color(color), style: style)
+                        cg.saveGState()
+                        cg.addPath(linePath)
+                        cg.setStrokeColor(strokeCG)
+                        cg.setLineWidth(dashed ? 1.4 : 1.8)
+                        cg.setLineCap(.round)
+                        cg.setLineJoin(.round)
+                        if dashed {
+                            cg.setLineDash(phase: 0, lengths: [3, 2])
+                        }
+                        cg.strokePath()
+                        cg.restoreGState()
 
                         if !dashed && activeIdx == nil {
                             let sqRect = CGRect(x: max(0, lastPt.x - 2.5), y: lastPt.y - 2.5, width: 5, height: 5)
-                            ctx.fill(Path(roundedRect: sqRect, cornerRadius: 1.2), with: .color(color))
+                            cg.setFillColor(strokeCG)
+                            cg.addPath(CGPath(roundedRect: sqRect, cornerWidth: 1.2, cornerHeight: 1.2, transform: nil))
+                            cg.fillPath()
                         }
                     }
 
-                    drawSeries(primary, color: primaryColor, fillArea: true, dashed: false)
+                    drawSeries(primary, strokeCG: primaryCG, fillArea: true, dashed: false)
                     if !secondary.isEmpty {
-                        drawSeries(secondary, color: secondaryColor, fillArea: false, dashed: true)
+                        drawSeries(secondary, strokeCG: secondaryCG, fillArea: false, dashed: true)
                     }
 
                     // Live Hover Hairline Crosshair + Glowing Square Pixel Markers
                     if let idx = activeIdx {
                         let hx = xPos(index: idx, count: primary.count)
-                        var vLine = Path()
-                        vLine.move(to: CGPoint(x: hx, y: 0))
-                        vLine.addLine(to: CGPoint(x: hx, y: h))
-                        ctx.stroke(
-                            vLine,
-                            with: .color(theme.textPrimary.opacity(0.45)),
-                            style: StrokeStyle(lineWidth: 1.0, dash: [2, 2])
-                        )
+                        cg.saveGState()
+                        cg.setStrokeColor(crosshairCG)
+                        cg.setLineWidth(1.0)
+                        cg.setLineDash(phase: 0, lengths: [2, 2])
+                        cg.move(to: CGPoint(x: hx, y: 0))
+                        cg.addLine(to: CGPoint(x: hx, y: h))
+                        cg.strokePath()
+                        cg.restoreGState()
 
                         let py = yPos(value: primary[idx])
-                        let pHalo = CGRect(x: hx - 5, y: py - 5, width: 10, height: 10)
-                        ctx.fill(Path(roundedRect: pHalo, cornerRadius: 2.5), with: .color(primaryColor.opacity(0.28)))
-                        let pCore = CGRect(x: hx - 2.75, y: py - 2.75, width: 5.5, height: 5.5)
-                        ctx.fill(Path(roundedRect: pCore, cornerRadius: 1.2), with: .color(primaryColor))
+                        cg.setFillColor(primaryHaloCG)
+                        cg.addPath(CGPath(roundedRect: CGRect(x: hx - 5, y: py - 5, width: 10, height: 10), cornerWidth: 2.5, cornerHeight: 2.5, transform: nil))
+                        cg.fillPath()
+                        cg.setFillColor(primaryCG)
+                        cg.addPath(CGPath(roundedRect: CGRect(x: hx - 2.75, y: py - 2.75, width: 5.5, height: 5.5), cornerWidth: 1.2, cornerHeight: 1.2, transform: nil))
+                        cg.fillPath()
 
                         if !secondary.isEmpty && idx < secondary.count {
                             let sy = yPos(value: secondary[idx])
-                            let sHalo = CGRect(x: hx - 4.5, y: sy - 4.5, width: 9, height: 9)
-                            ctx.fill(Path(roundedRect: sHalo, cornerRadius: 2), with: .color(secondaryColor.opacity(0.26)))
-                            let sCore = CGRect(x: hx - 2.5, y: sy - 2.5, width: 5, height: 5)
-                            ctx.fill(Path(roundedRect: sCore, cornerRadius: 1.2), with: .color(secondaryColor))
+                            cg.setFillColor(secondaryHaloCG)
+                            cg.addPath(CGPath(roundedRect: CGRect(x: hx - 4.5, y: sy - 4.5, width: 9, height: 9), cornerWidth: 2, cornerHeight: 2, transform: nil))
+                            cg.fillPath()
+                            cg.setFillColor(secondaryCG)
+                            cg.addPath(CGPath(roundedRect: CGRect(x: hx - 2.5, y: sy - 2.5, width: 5, height: 5), cornerWidth: 1.2, cornerHeight: 1.2, transform: nil))
+                            cg.fillPath()
                         }
                     }
                 }
@@ -1229,11 +1384,35 @@ struct PopoverModuleCardView: View {
         }
     }
 
-    // 3. Per-Core Logical Processor Mini Line-Graph Grid (Windows Task Manager Style — 7×2 Framed Tiles!)
+    // 3. Per-Core Logical Processor Mini Line-Graph Grid (Dynamic S / P / E Core Topology)
+    private func coreTierColor(_ tier: CPUCoreTier) -> Color {
+        switch tier {
+        case .superCore: return theme.accentAmber
+        case .performance: return theme.accentBlue
+        case .efficiency: return theme.accentGreen
+        }
+    }
+
+    private func coreGridColumnCount(for totalCores: Int) -> Int {
+        switch totalCores {
+        case ...8: return max(4, totalCores)
+        case 9...10: return 5
+        case 11...12: return 6
+        case 13...14: return 7
+        case 15...16: return 8
+        case 17...18: return 6
+        case 19...24: return 8
+        default: return 8
+        }
+    }
+
     private func coreMatrixCard(_ snap: PawStatSnapshot) -> some View {
         let cores = snap.cpu.perCorePercent.isEmpty ? Array(repeating: snap.cpu.totalPercent, count: 14) : snap.cpu.perCorePercent
-        let eCount = cores.count >= 12 ? 4 : max(2, cores.count / 3)
-        let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+        let tiers = snap.cpu.resolvedCoreTiers(forCoreCount: cores.count)
+        let labels = snap.cpu.resolvedCoreLabels(forCoreCount: cores.count)
+        let summaries = snap.cpu.tierSummaries
+        let summaryText = summaries.map { String(format: "%@ %.0f%%", $0.tier.shortPrefix, $0.percent) }.joined(separator: " · ")
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: coreGridColumnCount(for: cores.count))
 
         return cardShell {
             HStack {
@@ -1241,31 +1420,32 @@ struct PopoverModuleCardView: View {
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(theme.textMuted)
                 Spacer()
-                Text(String(format: "E %.0f%% · P %.0f%%", snap.cpu.eCorePercent, snap.cpu.pCorePercent))
+                Text(summaryText)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(theme.textPrimary)
             }
 
             LazyVGrid(columns: cols, spacing: 4) {
-                ForEach(Array(cores.prefix(14).enumerated()), id: \.offset) { idx, pct in
-                    let isE = idx < eCount
-                    let coreLabel = "\(isE ? "E" : "P")\(isE ? idx : (idx - eCount))"
+                ForEach(Array(cores.enumerated()), id: \.offset) { idx, pct in
+                    let tier = idx < tiers.count ? tiers[idx] : .performance
+                    let coreLabel = idx < labels.count ? labels[idx] : "C\(idx)"
                     CoreLineGraphTile(
                         label: coreLabel,
                         values: controller.coreHistorySeries(at: idx, fallback: pct),
                         currentPercent: pct,
-                        strokeColor: isE ? theme.accentGreen : theme.accentBlue,
+                        strokeColor: coreTierColor(tier),
                         theme: theme,
-                        height: 32,
+                        height: cores.count > 16 ? 28 : 32,
                         showPercent: false
                     )
                 }
             }
 
-            HStack {
-                legendSquare(L("能效核 E-Core", "E-Core"), color: theme.accentGreen)
-                Spacer()
-                legendSquare(L("性能核 P-Core", "P-Core"), color: theme.accentBlue)
+            HStack(spacing: 10) {
+                ForEach(Array(summaries.enumerated()), id: \.offset) { idx, item in
+                    if idx > 0 { Spacer(minLength: 4) }
+                    legendSquare(item.tier.displayName, color: coreTierColor(item.tier))
+                }
             }
         }
     }

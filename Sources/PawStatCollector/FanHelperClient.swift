@@ -74,6 +74,10 @@ public enum FanHelperStatus: Equatable, Sendable {
 public final class FanHelperClient: @unchecked Sendable {
     public let socketPath: String
     public let installedBinaryPath: String
+    private let probeLock = NSLock()
+    private var cachedProbeStatus: FanHelperStatus? = nil
+    private var cachedProbeAt: TimeInterval = 0
+    private let probeCacheTTL: TimeInterval = 15.0
 
     public init(
         socketPath: String = FanHelperConstants.socketPath,
@@ -83,15 +87,40 @@ public final class FanHelperClient: @unchecked Sendable {
         self.installedBinaryPath = installedBinaryPath
     }
 
-    /// Fast (< 1ms) check whether the optional PawStatFanHelper daemon is installed and responding.
-    public func probeStatus() -> FanHelperStatus {
-        guard FileManager.default.fileExists(atPath: socketPath) else {
-            return .notInstalled
+    public func invalidateStatusCache() {
+        probeLock.lock()
+        cachedProbeStatus = nil
+        cachedProbeAt = 0
+        probeLock.unlock()
+    }
+
+    /// Fast cached check whether the optional PawStatFanHelper daemon is installed and responding.
+    /// Avoids repeated synchronous Unix socket connect/read roundtrips on `@MainActor` every telemetry tick.
+    public func probeStatus(forceRefresh: Bool = false) -> FanHelperStatus {
+        let now = ProcessInfo.processInfo.systemUptime
+        if !forceRefresh {
+            probeLock.lock()
+            if let cached = cachedProbeStatus, (now - cachedProbeAt) < probeCacheTTL {
+                probeLock.unlock()
+                return cached
+            }
+            probeLock.unlock()
         }
-        if let resp = send(.ping), resp.ok {
-            return .installedReady(version: resp.version ?? FanHelperConstants.version)
+
+        let resolved: FanHelperStatus
+        if !FileManager.default.fileExists(atPath: socketPath) {
+            resolved = .notInstalled
+        } else if let resp = send(.ping), resp.ok {
+            resolved = .installedReady(version: resp.version ?? FanHelperConstants.version)
+        } else {
+            resolved = .notInstalled
         }
-        return .notInstalled
+
+        probeLock.lock()
+        cachedProbeStatus = resolved
+        cachedProbeAt = now
+        probeLock.unlock()
+        return resolved
     }
 
     public func isReady() -> Bool {
@@ -263,9 +292,10 @@ public final class FanHelperClient: @unchecked Sendable {
         case .failed(let msg):
             return .failed(msg)
         case .success:
+            invalidateStatusCache()
             // Poll briefly (up to 1.5s) for LaunchDaemon socket startup
             for _ in 0..<15 {
-                if isReady() {
+                if case .installedReady = probeStatus(forceRefresh: true) {
                     return .installed
                 }
                 try? await Task.sleep(for: .milliseconds(100))
@@ -298,6 +328,7 @@ public final class FanHelperClient: @unchecked Sendable {
         case .failed(let msg):
             return .failed(msg)
         case .success:
+            invalidateStatusCache()
             return .uninstalled
         }
     }

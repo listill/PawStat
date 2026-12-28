@@ -71,19 +71,32 @@ public enum PawL10n {
     private final class State: @unchecked Sendable {
         let lock = NSLock()
         var language: AppLanguage
+        var resolvedLanguage: ResolvedAppLanguage
         var externalCatalogs: [String: [String: String]] = [:]
+        var cacheVersion: UInt64 = 1
 
         init() {
             if let raw = UserDefaults.standard.string(forKey: PawL10n.storageKey),
                let saved = AppLanguage(rawValue: raw) {
                 self.language = saved
+                self.resolvedLanguage = saved.resolved
             } else {
                 self.language = .system
+                self.resolvedLanguage = AppLanguage.system.resolved
             }
         }
     }
 
     private static let state = State()
+
+    /// Monotonically increasing version counter bumped whenever the active language or
+    /// external translation catalogs change. Used by `LanguageVersionedCache`.
+    public static var cacheVersion: UInt64 {
+        state.lock.lock()
+        let v = state.cacheVersion
+        state.lock.unlock()
+        return v
+    }
 
     /// Current user language preference (`system`, `zh-Hans`, or `en`).
     public static var language: AppLanguage {
@@ -99,7 +112,10 @@ public enum PawL10n {
 
     /// Resolved active language (`zh-Hans` or `en`).
     public static var resolved: ResolvedAppLanguage {
-        language.resolved
+        state.lock.lock()
+        let r = state.resolvedLanguage
+        state.lock.unlock()
+        return r
     }
 
     /// Convenience check for English UI formatting / layout adjustments.
@@ -118,6 +134,10 @@ public enum PawL10n {
         state.lock.lock()
         changed = state.language != newValue
         state.language = newValue
+        state.resolvedLanguage = newValue.resolved
+        if changed {
+            state.cacheVersion &+= 1
+        }
         state.lock.unlock()
 
         if persist {
@@ -137,6 +157,7 @@ public enum PawL10n {
             merged[k] = v
         }
         state.externalCatalogs[languageCode] = merged
+        state.cacheVersion &+= 1
         state.lock.unlock()
     }
 
@@ -154,7 +175,10 @@ public enum PawL10n {
     /// Clears all externally registered catalogs (primarily for unit tests).
     public static func clearExternalCatalogs() {
         state.lock.lock()
-        state.externalCatalogs.removeAll()
+        if !state.externalCatalogs.isEmpty {
+            state.externalCatalogs.removeAll()
+            state.cacheVersion &+= 1
+        }
         state.lock.unlock()
     }
 
@@ -162,8 +186,8 @@ public enum PawL10n {
     @inline(__always)
     public static func t(_ zh: String, _ en: String) -> String {
         state.lock.lock()
-        let active = state.language.resolved
-        let catalog = state.externalCatalogs[active.rawValue]
+        let active = state.resolvedLanguage
+        let catalog = state.externalCatalogs.isEmpty ? nil : state.externalCatalogs[active.rawValue]
         state.lock.unlock()
 
         if let catalog {
@@ -180,6 +204,35 @@ public enum PawL10n {
         setLanguage(temporary, persist: false)
         defer { setLanguage(previous, persist: false) }
         return try body()
+    }
+}
+
+/// Thread-safe cache automatically invalidated whenever `PawL10n.cacheVersion` changes
+/// (on in-app language switch or external locale catalog registration).
+public final class LanguageVersionedCache<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cachedVersion: UInt64 = 0
+    private var cachedValue: Value?
+
+    public init() {}
+
+    public func value(_ build: () -> Value) -> Value {
+        let version = PawL10n.cacheVersion
+        lock.lock()
+        if let existing = cachedValue, cachedVersion == version {
+            lock.unlock()
+            return existing
+        }
+        lock.unlock()
+
+        let built = build()
+        lock.lock()
+        if PawL10n.cacheVersion == version {
+            cachedVersion = version
+            cachedValue = built
+        }
+        lock.unlock()
+        return built
     }
 }
 

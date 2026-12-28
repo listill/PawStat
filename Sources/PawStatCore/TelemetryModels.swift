@@ -150,40 +150,142 @@ public struct PawStatSnapshot: Codable, Sendable, Equatable {
     }
 }
 
+public enum CPUCoreTier: String, Codable, Sendable, Equatable, CaseIterable {
+    case superCore = "super"
+    case performance = "performance"
+    case efficiency = "efficiency"
+
+    public var shortPrefix: String {
+        switch self {
+        case .superCore: return "S"
+        case .performance: return "P"
+        case .efficiency: return "E"
+        }
+    }
+
+    public var shortLabel: String {
+        switch self {
+        case .superCore: return "S-Core"
+        case .performance: return "P-Core"
+        case .efficiency: return "E-Core"
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .superCore: return L("超级核 S-Core", "S-Core")
+        case .performance: return L("性能核 P-Core", "P-Core")
+        case .efficiency: return L("能效核 E-Core", "E-Core")
+        }
+    }
+}
+
 public struct CPUMetrics: Codable, Sendable, Equatable {
     public let totalPercent: Double
+    public let sCorePercent: Double?
     public let pCorePercent: Double
     public let eCorePercent: Double
     public let userPercent: Double
     public let systemPercent: Double
     public let idlePercent: Double
     public let perCorePercent: [Double]
+    public let perCoreTiers: [CPUCoreTier]
     public let loadAverage1m: Double
     public let loadAverage5m: Double
     public let loadAverage15m: Double
 
     public init(
         totalPercent: Double,
+        sCorePercent: Double? = nil,
         pCorePercent: Double,
         eCorePercent: Double,
         userPercent: Double,
         systemPercent: Double,
         idlePercent: Double? = nil,
         perCorePercent: [Double] = [],
+        perCoreTiers: [CPUCoreTier] = [],
         loadAverage1m: Double = 0,
         loadAverage5m: Double = 0,
         loadAverage15m: Double = 0
     ) {
         self.totalPercent = totalPercent
+        self.sCorePercent = sCorePercent
         self.pCorePercent = pCorePercent
         self.eCorePercent = eCorePercent
         self.userPercent = userPercent
         self.systemPercent = systemPercent
         self.idlePercent = idlePercent ?? max(0, 100.0 - totalPercent)
         self.perCorePercent = perCorePercent
+        self.perCoreTiers = perCoreTiers
         self.loadAverage1m = loadAverage1m
         self.loadAverage5m = loadAverage5m
         self.loadAverage15m = loadAverage15m
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case totalPercent, sCorePercent, pCorePercent, eCorePercent
+        case userPercent, systemPercent, idlePercent
+        case perCorePercent, perCoreTiers
+        case loadAverage1m, loadAverage5m, loadAverage15m
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.totalPercent = try c.decode(Double.self, forKey: .totalPercent)
+        self.sCorePercent = try c.decodeIfPresent(Double.self, forKey: .sCorePercent)
+        self.pCorePercent = try c.decode(Double.self, forKey: .pCorePercent)
+        self.eCorePercent = try c.decode(Double.self, forKey: .eCorePercent)
+        self.userPercent = try c.decode(Double.self, forKey: .userPercent)
+        self.systemPercent = try c.decode(Double.self, forKey: .systemPercent)
+        self.idlePercent = try c.decodeIfPresent(Double.self, forKey: .idlePercent) ?? max(0, 100.0 - totalPercent)
+        self.perCorePercent = try c.decodeIfPresent([Double].self, forKey: .perCorePercent) ?? []
+        self.perCoreTiers = try c.decodeIfPresent([CPUCoreTier].self, forKey: .perCoreTiers) ?? []
+        self.loadAverage1m = try c.decodeIfPresent(Double.self, forKey: .loadAverage1m) ?? 0
+        self.loadAverage5m = try c.decodeIfPresent(Double.self, forKey: .loadAverage5m) ?? 0
+        self.loadAverage15m = try c.decodeIfPresent(Double.self, forKey: .loadAverage15m) ?? 0
+    }
+
+    /// Resolved tier for each logical core, falling back to a conservative E/P split only when
+    /// `perCoreTiers` is unavailable (e.g. legacy decoded snapshots).
+    public func resolvedCoreTiers(forCoreCount count: Int) -> [CPUCoreTier] {
+        guard count > 0 else { return [] }
+        if perCoreTiers.count == count {
+            return perCoreTiers
+        }
+        let eCount = count >= 12 ? 4 : max(2, count / 3)
+        return (0..<count).map { $0 < eCount ? .efficiency : .performance }
+    }
+
+    /// Per-tier numbered core labels (e.g. `S0..S5`, `P0..P11`, `E0..E3`).
+    public func resolvedCoreLabels(forCoreCount count: Int) -> [String] {
+        let tiers = resolvedCoreTiers(forCoreCount: count)
+        var counters: [CPUCoreTier: Int] = [:]
+        return tiers.map { tier in
+            let idx = counters[tier, default: 0]
+            counters[tier] = idx + 1
+            return "\(tier.shortPrefix)\(idx)"
+        }
+    }
+
+    /// Active summary entries in canonical display order (`S` / `P` / `E`) matching only the tiers present on this Mac.
+    public var tierSummaries: [(tier: CPUCoreTier, percent: Double)] {
+        if perCoreTiers.isEmpty {
+            if let sPct = sCorePercent {
+                return [(.superCore, sPct), (.performance, pCorePercent), (.efficiency, eCorePercent)]
+            }
+            return [(.efficiency, eCorePercent), (.performance, pCorePercent)]
+        }
+        var result: [(CPUCoreTier, Double)] = []
+        if perCoreTiers.contains(.superCore) {
+            result.append((.superCore, sCorePercent ?? pCorePercent))
+        }
+        if perCoreTiers.contains(.performance) {
+            result.append((.performance, pCorePercent))
+        }
+        if perCoreTiers.contains(.efficiency) {
+            result.append((.efficiency, eCorePercent))
+        }
+        return result.isEmpty ? [(.performance, totalPercent)] : result
     }
 }
 
@@ -726,46 +828,55 @@ public struct FanCurvePreset: Sendable, Equatable, Identifiable {
         self.points = points
     }
 
-    public static var quiet: FanCurvePreset {
-        FanCurvePreset(
-            id: "quiet",
-            name: L("安静办公", "Quiet"),
-            points: [
-                FanCurvePoint(id: 0, tempCelsius: 45, speedPercent: 15),
-                FanCurvePoint(id: 1, tempCelsius: 62, speedPercent: 32),
-                FanCurvePoint(id: 2, tempCelsius: 76, speedPercent: 60),
-                FanCurvePoint(id: 3, tempCelsius: 90, speedPercent: 95)
-            ]
-        )
+    private struct PresetCatalog: Sendable {
+        let quiet: FanCurvePreset
+        let balanced: FanCurvePreset
+        let turbo: FanCurvePreset
+        let all: [FanCurvePreset]
     }
 
-    public static var balanced: FanCurvePreset {
-        FanCurvePreset(
-            id: "balanced",
-            name: L("均衡散热", "Balanced"),
-            points: [
-                FanCurvePoint(id: 0, tempCelsius: 42, speedPercent: 22),
-                FanCurvePoint(id: 1, tempCelsius: 58, speedPercent: 45),
-                FanCurvePoint(id: 2, tempCelsius: 72, speedPercent: 72),
-                FanCurvePoint(id: 3, tempCelsius: 85, speedPercent: 100)
-            ]
-        )
+    private static let presetCache = LanguageVersionedCache<PresetCatalog>()
+
+    private static var presets: PresetCatalog {
+        presetCache.value {
+            let quiet = FanCurvePreset(
+                id: "quiet",
+                name: L("安静办公", "Quiet"),
+                points: [
+                    FanCurvePoint(id: 0, tempCelsius: 45, speedPercent: 15),
+                    FanCurvePoint(id: 1, tempCelsius: 62, speedPercent: 32),
+                    FanCurvePoint(id: 2, tempCelsius: 76, speedPercent: 60),
+                    FanCurvePoint(id: 3, tempCelsius: 90, speedPercent: 95)
+                ]
+            )
+            let balanced = FanCurvePreset(
+                id: "balanced",
+                name: L("均衡散热", "Balanced"),
+                points: [
+                    FanCurvePoint(id: 0, tempCelsius: 42, speedPercent: 22),
+                    FanCurvePoint(id: 1, tempCelsius: 58, speedPercent: 45),
+                    FanCurvePoint(id: 2, tempCelsius: 72, speedPercent: 72),
+                    FanCurvePoint(id: 3, tempCelsius: 85, speedPercent: 100)
+                ]
+            )
+            let turbo = FanCurvePreset(
+                id: "turbo",
+                name: L("满血强冷", "Turbo"),
+                points: [
+                    FanCurvePoint(id: 0, tempCelsius: 38, speedPercent: 38),
+                    FanCurvePoint(id: 1, tempCelsius: 52, speedPercent: 65),
+                    FanCurvePoint(id: 2, tempCelsius: 66, speedPercent: 88),
+                    FanCurvePoint(id: 3, tempCelsius: 78, speedPercent: 100)
+                ]
+            )
+            return PresetCatalog(quiet: quiet, balanced: balanced, turbo: turbo, all: [quiet, balanced, turbo])
+        }
     }
 
-    public static var turbo: FanCurvePreset {
-        FanCurvePreset(
-            id: "turbo",
-            name: L("满血强冷", "Turbo"),
-            points: [
-                FanCurvePoint(id: 0, tempCelsius: 38, speedPercent: 38),
-                FanCurvePoint(id: 1, tempCelsius: 52, speedPercent: 65),
-                FanCurvePoint(id: 2, tempCelsius: 66, speedPercent: 88),
-                FanCurvePoint(id: 3, tempCelsius: 78, speedPercent: 100)
-            ]
-        )
-    }
-
-    public static var allPresets: [FanCurvePreset] { [.quiet, .balanced, .turbo] }
+    public static var quiet: FanCurvePreset { presets.quiet }
+    public static var balanced: FanCurvePreset { presets.balanced }
+    public static var turbo: FanCurvePreset { presets.turbo }
+    public static var allPresets: [FanCurvePreset] { presets.all }
 }
 
 public struct FanMetrics: Codable, Sendable, Equatable, Identifiable {

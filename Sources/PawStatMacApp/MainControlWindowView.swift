@@ -76,6 +76,55 @@ private enum PresetSpeciesFilter: String, CaseIterable, Identifiable {
     }
 }
 
+extension Notification.Name {
+    static let pawStatMainWindowVisibilityForced = Notification.Name("app.pawstat.mainWindowVisibilityForced")
+}
+
+/// Clean multi-row wrapping layout so menu bar order chips never clip horizontally.
+private struct PawFlowLayout: Layout {
+    var spacing: CGFloat = 6
+    var rowSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxW = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowH: CGFloat = 0
+        var usedW: CGFloat = 0
+
+        for sub in subviews {
+            let sz = sub.sizeThatFits(.unspecified)
+            if x > 0 && x + sz.width > maxW {
+                x = 0
+                y += rowH + rowSpacing
+                rowH = 0
+            }
+            usedW = max(usedW, x + sz.width)
+            rowH = max(rowH, sz.height)
+            x += sz.width + spacing
+        }
+        return CGSize(width: proposal.width ?? usedW, height: y + rowH)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowH: CGFloat = 0
+
+        for sub in subviews {
+            let sz = sub.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + sz.width > bounds.maxX {
+                x = bounds.minX
+                y += rowH + rowSpacing
+                rowH = 0
+            }
+            sub.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(sz))
+            rowH = max(rowH, sz.height)
+            x += sz.width + spacing
+        }
+    }
+}
+
 /// Lightweight non-subscribing outer shell for the Native macOS Control Panel Window.
 /// Holds NO `@ObservedObject` subscription so closing, minimizing, hiding, or 100% occluding
 /// the main window cleanly unmounts `MainControlWindowActiveContent`, tearing down all charts,
@@ -141,6 +190,13 @@ struct MainControlWindowView: View {
         .onDisappear {
             isWindowVisible = false
             controller.setMainWindowVisible(false)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .pawStatMainWindowVisibilityForced)) { note in
+            guard !forceVisible, let visible = note.object as? Bool else { return }
+            if isWindowVisible != visible {
+                isWindowVisible = visible
+            }
+            controller.setMainWindowVisible(visible)
         }
     }
 }
@@ -752,8 +808,21 @@ private struct MainControlWindowActiveContent: View {
         let netMaxKBps = max(32.0, max(rxStats.max, txStats.max) * 1.15)
 
         let cores = snap.cpu.perCorePercent.isEmpty ? Array(repeating: snap.cpu.totalPercent, count: 14) : snap.cpu.perCorePercent
-        let eCount = cores.count >= 12 ? 4 : max(2, cores.count / 3)
-        let coreCols = Array(repeating: GridItem(.flexible(), spacing: 5), count: 7)
+        let coreTiers = snap.cpu.resolvedCoreTiers(forCoreCount: cores.count)
+        let coreLabels = snap.cpu.resolvedCoreLabels(forCoreCount: cores.count)
+        let tierSummaries = snap.cpu.tierSummaries
+        let colCount: Int = {
+            switch cores.count {
+            case ...8: return max(4, cores.count)
+            case 9...10: return 5
+            case 11...12: return 6
+            case 13...14: return 7
+            case 15...16: return 8
+            case 17...18: return 6
+            default: return 8
+            }
+        }()
+        let coreCols = Array(repeating: GridItem(.flexible(), spacing: 5), count: colCount)
 
         return ScrollView {
             VStack(spacing: 16) {
@@ -847,7 +916,7 @@ private struct MainControlWindowActiveContent: View {
                             isLongRangeAccumulating: isLongRangeAccumulating
                         )
 
-                        // Windows Task Manager "Logical Processors" 7×2 mini line-graph tile grid
+                        // Dynamic Per-Core Mini Line-Graph Grid (S / P / E Topology)
                         VStack(alignment: .leading, spacing: 5) {
                             HStack {
                                 Text(L("全核实时曲线格 (\(cores.count)C)", "Per-Core Graphs (\(cores.count)C)"))
@@ -855,22 +924,33 @@ private struct MainControlWindowActiveContent: View {
                                     .foregroundStyle(theme.textMuted)
                                 Spacer()
                                 HStack(spacing: 10) {
-                                    memLegendDot("E-Core", color: theme.accentGreen)
-                                    memLegendDot("P-Core", color: theme.accentBlue)
+                                    ForEach(Array(tierSummaries.enumerated()), id: \.offset) { _, item in
+                                        let col: Color = switch item.tier {
+                                        case .superCore: theme.accentAmber
+                                        case .performance: theme.accentBlue
+                                        case .efficiency: theme.accentGreen
+                                        }
+                                        memLegendDot(item.tier.shortLabel, color: col)
+                                    }
                                 }
                             }
 
                             LazyVGrid(columns: coreCols, spacing: 5) {
-                                ForEach(Array(cores.prefix(14).enumerated()), id: \.offset) { idx, pct in
-                                    let isE = idx < eCount
-                                    let coreLabel = "\(isE ? "E" : "P")\(isE ? idx : (idx - eCount))"
+                                ForEach(Array(cores.enumerated()), id: \.offset) { idx, pct in
+                                    let tier = idx < coreTiers.count ? coreTiers[idx] : .performance
+                                    let coreLabel = idx < coreLabels.count ? coreLabels[idx] : "C\(idx)"
+                                    let strokeColor: Color = switch tier {
+                                    case .superCore: theme.accentAmber
+                                    case .performance: theme.accentBlue
+                                    case .efficiency: theme.accentGreen
+                                    }
                                     CoreLineGraphTile(
                                         label: coreLabel,
                                         values: controller.coreHistorySeries(at: idx, fallback: pct),
                                         currentPercent: pct,
-                                        strokeColor: isE ? theme.accentGreen : theme.accentBlue,
+                                        strokeColor: strokeColor,
                                         theme: theme,
-                                        height: 36,
+                                        height: cores.count > 16 ? 32 : 36,
                                         showPercent: true
                                     )
                                 }
@@ -878,7 +958,9 @@ private struct MainControlWindowActiveContent: View {
                         }
                         .padding(.top, 2)
 
-                        kvLine(L("性能核 / 能效核", "P-Cores / E-Cores"), String(format: "P %.1f%% · E %.1f%%", snap.cpu.pCorePercent, snap.cpu.eCorePercent))
+                        let tierKvLabel = tierSummaries.map(\.tier.shortLabel).joined(separator: " / ")
+                        let tierKvValue = tierSummaries.map { String(format: "%@ %.1f%%", $0.tier.shortPrefix, $0.percent) }.joined(separator: " · ")
+                        kvLine(tierKvLabel, tierKvValue)
                         kvLine("User / System / Idle", String(format: "%.1f%% / %.1f%% / %.1f%%", snap.cpu.userPercent, snap.cpu.systemPercent, snap.cpu.idlePercent))
                         kvLine("Load Avg (1/5/15m)", String(format: "%.2f · %.2f · %.2f", snap.cpu.loadAverage1m, snap.cpu.loadAverage5m, snap.cpu.loadAverage15m))
                         kvLine(L("GPU 显存 / 功耗", "GPU VRAM / Power"), String(format: "%@ · %.1f W", ByteFormatter.formatBytes(snap.gpu.inUseMemoryBytes), snap.power.gpuWatts))
@@ -1829,12 +1911,12 @@ private struct MainControlWindowActiveContent: View {
                         }
 
                         VStack(spacing: 12) {
-                            // 72×56 Nearest-Neighbor Full-Body Cozy Fitting Stage (edge-to-edge walnut frame, zero side pillars)
-                            if let stageCG = ShopPixelRenderer.renderStudioStageCGImage(
+                            // 72×56 Nearest-Neighbor Full-Body Cozy Fitting Stage (cached per genome/state -> 0 Metal uploads per tick)
+                            if let stageImg = ShopPixelAssetCache.studioStageImage(
                                 genome: controller.genome,
                                 state: controller.snapshot.petActivityState
                             ) {
-                                Image(nsImage: NSImage(cgImage: stageCG, size: NSSize(width: stageCG.width, height: stageCG.height)))
+                                Image(nsImage: stageImg)
                                     .interpolation(.none)
                                     .resizable()
                                     .aspectRatio(72.0 / 56.0, contentMode: .fit)
@@ -1861,8 +1943,8 @@ private struct MainControlWindowActiveContent: View {
                                             RoundedRectangle(cornerRadius: 7, style: .continuous)
                                                 .stroke(theme.isDark ? Color(hex: 0x9C6A43) : Color(hex: 0x5A3A24), lineWidth: 2)
                                         )
-                                    if let cg = DutyBadgeRenderer.renderCGImage(genome: controller.genome, state: controller.snapshot.petActivityState) {
-                                        Image(nsImage: NSImage(cgImage: cg, size: NSSize(width: 50, height: 50)))
+                                    if let img = ShopPixelAssetCache.dutyBadgeImage(genome: controller.genome, state: controller.snapshot.petActivityState, displaySize: 50) {
+                                        Image(nsImage: img)
                                             .interpolation(.none)
                                             .resizable()
                                             .frame(width: 50, height: 50)
@@ -1962,8 +2044,8 @@ private struct MainControlWindowActiveContent: View {
                                     controller.resetGenomeToPreset(preset)
                                 } label: {
                                     HStack(spacing: 8) {
-                                        if let cg = DutyBadgeRenderer.renderRoundedCGImage(genome: preset, state: .idle, pixelSize: 52, cornerRadiusRatio: 0.22) {
-                                            Image(nsImage: NSImage(cgImage: cg, size: NSSize(width: 28, height: 28)))
+                                        if let img = ShopPixelAssetCache.roundedDutyBadgeImage(genome: preset, state: .idle, pixelSize: 52, cornerRadiusRatio: 0.22, displaySize: 28) {
+                                            Image(nsImage: img)
                                                 .interpolation(.none)
                                                 .resizable()
                                                 .frame(width: 28, height: 28)
@@ -2465,35 +2547,86 @@ private struct MainControlWindowActiveContent: View {
                 }
 
                 // 1. TOP GRAPHICAL MENU BAR LIVE PREVIEW & ORDER BUILDER
+                let menuBarTrailingStatus: String = {
+                    if controller.menuBarConfig.smartAdaptiveMode {
+                        return L("智能自适应", "Smart Adaptive")
+                    }
+                    if controller.menuBarConfig.iconOnlyMode {
+                        return L("全局仅圆角图标", "Icon Only (All)")
+                    }
+                    if controller.menuBarConfig.notchIconOnlyMode {
+                        return controller.isPrimaryScreenNotched
+                            ? L("刘海屏 · 仅圆角图标", "Notch · Icon Only")
+                            : L("外接屏 · 完整指标", "External · Full Metrics")
+                    }
+                    return L("已启用 \(controller.menuBarConfig.activeMenuBarItems.count) 项", "\(controller.menuBarConfig.activeMenuBarItems.count) Active")
+                }()
+
                 sectionCard(
                     L("顶部菜单栏图形预览与排列组合", "Menu Bar Live Preview & Layout"),
-                    trailing: controller.menuBarConfig.iconOnlyMode
-                        ? L("仅圆角图标（防刘海）", "Icon Only (Notch-Safe)")
-                        : L("已启用 \(controller.menuBarConfig.activeMenuBarItems.count) 项", "\(controller.menuBarConfig.activeMenuBarItems.count) Active")
+                    trailing: menuBarTrailingStatus
                 ) {
-                    // Preset Bar + Icon-Only Notch Protection & Live Activity Capsule Switches
+                    // Preset Bar + Smart Adaptive / Icon-Only / Auto-Notch-Only & Live Activity Capsule Switches
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            windowPill(L("经典图形全显", "Full Metrics"), active: !controller.menuBarConfig.iconOnlyMode && controller.menuBarConfig.activeMenuBarItems.count >= 8) {
+                            windowPill(L("经典图形全显", "Full Metrics"), active: !controller.menuBarConfig.iconOnlyMode && !controller.menuBarConfig.smartAdaptiveMode && controller.menuBarConfig.activeMenuBarItems.count >= 8) {
                                 controller.menuBarConfig.applyPresetFull()
                             }
-                            windowPill(L("精简桌搭", "Compact"), active: !controller.menuBarConfig.iconOnlyMode && controller.menuBarConfig.activeMenuBarItems.count <= 5) {
+                            windowPill(L("精简桌搭", "Compact"), active: !controller.menuBarConfig.iconOnlyMode && !controller.menuBarConfig.smartAdaptiveMode && controller.menuBarConfig.activeMenuBarItems.count <= 5) {
                                 controller.menuBarConfig.applyPresetCompact()
                             }
-                            windowPill(L("仅圆角图标（刘海屏防隐藏）", "Icon Only (Notch-Safe)"), active: controller.menuBarConfig.iconOnlyMode) {
+                            windowPill(L("智能自适应", "Smart Adaptive"), active: controller.menuBarConfig.smartAdaptiveMode) {
+                                controller.menuBarConfig.smartAdaptiveMode.toggle()
+                                if controller.menuBarConfig.smartAdaptiveMode {
+                                    controller.menuBarConfig.iconOnlyMode = false
+                                }
+                            }
+                            windowPill(L("仅圆角图标（全局）", "Icon Only (All)"), active: controller.menuBarConfig.iconOnlyMode) {
                                 controller.menuBarConfig.iconOnlyMode.toggle()
+                                if controller.menuBarConfig.iconOnlyMode {
+                                    controller.menuBarConfig.smartAdaptiveMode = false
+                                }
+                            }
+                            Spacer()
+                        }
+
+                        HStack(spacing: 8) {
+                            windowPill(L("刘海屏仅显示圆角图标（外接屏正常）", "Icon Only on Notch (Full on External)"), active: controller.menuBarConfig.notchIconOnlyMode) {
+                                controller.menuBarConfig.notchIconOnlyMode.toggle()
+                                if controller.menuBarConfig.notchIconOnlyMode {
+                                    controller.menuBarConfig.iconOnlyMode = false
+                                }
                             }
                             windowPill(L("显示实时活动胶囊（专注 / 音乐 / 长任务）", "Live Activity Pill (Focus / Music / Task)"), active: controller.guardianConfig.notchCompanionEnabled) {
                                 controller.setNotchCompanionEnabled(!controller.guardianConfig.notchCompanionEnabled)
                             }
                             Spacer()
                         }
+
+                        if controller.menuBarConfig.smartAdaptiveMode {
+                            Text(L(
+                                "平时仅显示圆角宠物图标与底部状态细条，仅在高温、高负载、内存紧张或低电量时临时展开简短提醒。",
+                                "Shows only the pet icon with a subtle status bar during normal use, peeking a brief readout only on high load, heat, or low battery."
+                            ))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(theme.accentBlue)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else if controller.menuBarConfig.notchIconOnlyMode {
+                            Text(controller.isPrimaryScreenNotched
+                                ? L("当前鼠标/活跃屏幕为刘海屏，已自动切换为仅圆角图标。", "Currently on a notched display — showing icon only.")
+                                : L("当前鼠标/活跃屏幕为外接屏，正常显示完整指标（移回刘海屏会自动收起为仅图标）。", "Currently on an external display — showing full metrics (auto-collapses to icon when you move to the notched screen)."))
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(controller.isPrimaryScreenNotched ? theme.accentAmber : theme.accentGreen)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
                         Text(L(
-                            "拖动下方胶囊可左右排序，或点击按钮增删；关闭「实时活动胶囊」后不会占用菜单栏空间。",
-                            "Drag pills below to reorder, or click to add/remove. Turning off Live Activity frees up its menu bar space."
+                            "拖动下方项目可调整顺序，点击即可增删。在刘海屏上开启「刘海屏仅显示圆角图标」或「智能自适应」，可为系统实时活动留出更多空间。",
+                            "Drag items below to reorder, or click to add and remove. Enable \"Icon Only on Notch\" or \"Smart Adaptive\" on notched displays to leave more room for macOS Live Activities."
                         ))
                             .font(.system(size: 11))
                             .foregroundStyle(theme.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     // Simulated macOS Top Menu Bar displaying the REAL rendered @2x Retina NSImage strip!
@@ -2516,113 +2649,216 @@ private struct MainControlWindowActiveContent: View {
                     .overlay(RoundedRectangle(cornerRadius: 9).stroke(previewLightInk ? Color.white.opacity(0.12) : Color.black.opacity(0.12), lineWidth: 1))
 
                     // Active Ordered Menu Bar Items Strip (Drag-and-Drop Reorder or Left/Right/Remove)
-                    if !controller.menuBarConfig.iconOnlyMode {
+                    if !controller.menuBarConfig.iconOnlyMode && !controller.menuBarConfig.smartAdaptiveMode {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(L("当前菜单栏顺序（从左到右，可拖动排序）", "Active Order (Left to Right — Drag to Reorder)"))
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(theme.textMuted)
 
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 6) {
-                                    ForEach(Array(controller.menuBarConfig.activeMenuBarItems.enumerated()), id: \.element.id) { idx, item in
-                                        let isDragging = draggingMenuBarItem == item
-                                        HStack(spacing: 5) {
-                                            Image(systemName: "line.3.horizontal")
-                                                .font(.system(size: 9, weight: .medium))
-                                                .foregroundStyle(theme.textMuted)
-                                            if idx > 0 {
-                                                miniIconBtn("chevron.left") {
-                                                    withAnimation(.easeInOut(duration: 0.16)) {
-                                                        controller.menuBarConfig.moveMenuBarItem(item, by: -1)
-                                                    }
-                                                }
-                                            }
-                                            Text(item.shortTag)
-                                                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                                                .foregroundStyle(theme.textPrimary)
-                                            if idx < controller.menuBarConfig.activeMenuBarItems.count - 1 {
-                                                miniIconBtn("chevron.right") {
-                                                    withAnimation(.easeInOut(duration: 0.16)) {
-                                                        controller.menuBarConfig.moveMenuBarItem(item, by: 1)
-                                                    }
-                                                }
-                                            }
-                                            if controller.menuBarConfig.activeMenuBarItems.count > 1 {
-                                                miniIconBtn("xmark") {
-                                                    withAnimation(.easeInOut(duration: 0.16)) {
-                                                        controller.menuBarConfig.toggleMenuBarItem(item)
-                                                    }
+                            PawFlowLayout(spacing: 6, rowSpacing: 6) {
+                                ForEach(Array(controller.menuBarConfig.activeMenuBarItems.enumerated()), id: \.element.id) { idx, item in
+                                    let isDragging = draggingMenuBarItem == item
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "line.3.horizontal")
+                                            .font(.system(size: 9, weight: .medium))
+                                            .foregroundStyle(theme.textMuted)
+                                        if idx > 0 {
+                                            miniIconBtn("chevron.left") {
+                                                withAnimation(.easeInOut(duration: 0.16)) {
+                                                    controller.menuBarConfig.moveMenuBarItem(item, by: -1)
                                                 }
                                             }
                                         }
-                                        .padding(.horizontal, 9)
-                                        .padding(.vertical, 5)
-                                        .background(theme.rowBg)
-                                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 7)
-                                                .stroke(isDragging ? theme.accentBlue : theme.borderDefault, lineWidth: isDragging ? 1.5 : 1)
-                                        )
-                                        .opacity(isDragging ? 0.55 : 1.0)
-                                        .pawInteractive(cornerRadius: 7, hoverOpacity: 0.06)
-                                        .onDrag {
-                                            draggingMenuBarItem = item
-                                            return NSItemProvider(object: item.rawValue as NSString)
-                                        }
-                                        .onDrop(
-                                            of: [.plainText],
-                                            delegate: MenuBarItemDropDelegate(
-                                                target: item,
-                                                dragging: $draggingMenuBarItem,
-                                                onMove: { source, dest in
-                                                    controller.menuBarConfig.moveMenuBarItem(source, beforeOrAt: dest)
+                                        Text(item == .worldClock ? controller.menuBarConfig.worldClockLabel : item.shortTag)
+                                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle(theme.textPrimary)
+                                        if idx < controller.menuBarConfig.activeMenuBarItems.count - 1 {
+                                            miniIconBtn("chevron.right") {
+                                                withAnimation(.easeInOut(duration: 0.16)) {
+                                                    controller.menuBarConfig.moveMenuBarItem(item, by: 1)
                                                 }
-                                            )
-                                        )
+                                            }
+                                        }
+                                        if controller.menuBarConfig.activeMenuBarItems.count > 1 {
+                                            miniIconBtn("xmark") {
+                                                withAnimation(.easeInOut(duration: 0.16)) {
+                                                    controller.menuBarConfig.toggleMenuBarItem(item)
+                                                }
+                                            }
+                                        }
                                     }
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(theme.rowBg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7)
+                                            .stroke(isDragging ? theme.accentBlue : theme.borderDefault, lineWidth: isDragging ? 1.5 : 1)
+                                    )
+                                    .opacity(isDragging ? 0.55 : 1.0)
+                                    .pawInteractive(cornerRadius: 7, hoverOpacity: 0.06)
+                                    .onDrag {
+                                        draggingMenuBarItem = item
+                                        return NSItemProvider(object: item.rawValue as NSString)
+                                    }
+                                    .onDrop(
+                                        of: [.plainText],
+                                        delegate: MenuBarItemDropDelegate(
+                                            target: item,
+                                            dragging: $draggingMenuBarItem,
+                                            onMove: { source, dest in
+                                                controller.menuBarConfig.moveMenuBarItem(source, beforeOrAt: dest)
+                                            }
+                                        )
+                                    )
                                 }
-                                .padding(.vertical, 1)
+                            }
+
+                            // World Clock inline settings (shown whenever World Clock is added to the menu bar)
+                            if controller.menuBarConfig.activeMenuBarItems.contains(.worldClock) {
+                                HStack(spacing: 10) {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "globe")
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(theme.accentBlue)
+                                        Text(L("世界时钟", "World Clock"))
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .foregroundStyle(theme.textPrimary)
+                                    }
+
+                                    Menu {
+                                        ForEach(WorldClockCity.presets) { city in
+                                            Button {
+                                                controller.menuBarConfig.worldClockTimeZoneId = city.id
+                                                controller.menuBarConfig.worldClockLabel = city.defaultLabel
+                                            } label: {
+                                                let preview = MenuBarStripRenderer.formattedWorldClockTime(
+                                                    timeZoneId: city.id,
+                                                    use24Hour: controller.menuBarConfig.worldClockUse24Hour
+                                                )
+                                                Text("\(city.displayName)  (\(preview))")
+                                            }
+                                        }
+                                    } label: {
+                                        let activeCityName = WorldClockCity.presets.first(where: { $0.id == controller.menuBarConfig.worldClockTimeZoneId })?.displayName
+                                            ?? controller.menuBarConfig.worldClockTimeZoneId
+                                        HStack(spacing: 5) {
+                                            Text(activeCityName)
+                                                .font(.system(size: 11, weight: .medium))
+                                            Image(systemName: "chevron.up.chevron.down")
+                                                .font(.system(size: 9))
+                                        }
+                                        .foregroundStyle(theme.textPrimary)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 4.5)
+                                        .background(theme.controlBg)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.borderDefault, lineWidth: 1))
+                                    }
+                                    .menuStyle(.borderlessButton)
+                                    .fixedSize()
+
+                                    HStack(spacing: 4) {
+                                        Text(L("简称", "Tag"))
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(theme.textMuted)
+                                        TextField("UTC", text: Binding(
+                                            get: { controller.menuBarConfig.worldClockLabel },
+                                            set: { newVal in
+                                                controller.menuBarConfig.worldClockLabel = String(newVal.prefix(4)).uppercased()
+                                            }
+                                        ))
+                                        .textFieldStyle(.plain)
+                                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(theme.textPrimary)
+                                        .frame(width: 44)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 4)
+                                        .background(theme.controlBg)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.borderDefault, lineWidth: 1))
+                                    }
+
+                                    windowPill(controller.menuBarConfig.worldClockUse24Hour ? "24h" : "12h", active: controller.menuBarConfig.worldClockUse24Hour) {
+                                        controller.menuBarConfig.worldClockUse24Hour.toggle()
+                                    }
+
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(theme.rowBg)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderSubtle, lineWidth: 1))
                             }
 
                             // Available Menu Bar Items to Add (Click + or Drag onto Active Strip)
                             let unusedItems = MenuBarItemKind.allCases.filter { !controller.menuBarConfig.activeMenuBarItems.contains($0) }
                             if !unusedItems.isEmpty {
-                                HStack(spacing: 6) {
+                                VStack(alignment: .leading, spacing: 6) {
                                     Text(L("可添加：", "Add:"))
                                         .font(.system(size: 11))
                                         .foregroundStyle(theme.textMuted)
-                                    ScrollView(.horizontal, showsIndicators: false) {
-                                        HStack(spacing: 6) {
-                                            ForEach(unusedItems) { item in
-                                                Button {
-                                                    withAnimation(.easeInOut(duration: 0.16)) {
-                                                        controller.menuBarConfig.toggleMenuBarItem(item)
-                                                    }
-                                                } label: {
-                                                    HStack(spacing: 4) {
-                                                        Image(systemName: "plus")
-                                                            .font(.system(size: 9.5, weight: .bold))
-                                                        Text(item.title)
-                                                            .font(.system(size: 11))
-                                                    }
-                                                    .foregroundStyle(theme.textSecondary)
-                                                    .padding(.horizontal, 9)
-                                                    .padding(.vertical, 4.5)
-                                                    .background(theme.controlBg)
-                                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                                    .pawInteractive(cornerRadius: 6, hoverOpacity: 0.12)
+                                    PawFlowLayout(spacing: 6, rowSpacing: 6) {
+                                        ForEach(unusedItems) { item in
+                                            Button {
+                                                withAnimation(.easeInOut(duration: 0.16)) {
+                                                    controller.menuBarConfig.toggleMenuBarItem(item)
                                                 }
-                                                .buttonStyle(.plain)
-                                                .onDrag {
-                                                    draggingMenuBarItem = item
-                                                    return NSItemProvider(object: item.rawValue as NSString)
+                                            } label: {
+                                                HStack(spacing: 4) {
+                                                    Image(systemName: "plus")
+                                                        .font(.system(size: 9.5, weight: .bold))
+                                                    Text(item.title)
+                                                        .font(.system(size: 11))
                                                 }
+                                                .foregroundStyle(theme.textSecondary)
+                                                .padding(.horizontal, 9)
+                                                .padding(.vertical, 4.5)
+                                                .background(theme.controlBg)
+                                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                                .pawInteractive(cornerRadius: 6, hoverOpacity: 0.12)
+                                            }
+                                            .buttonStyle(.plain)
+                                            .onDrag {
+                                                draggingMenuBarItem = item
+                                                return NSItemProvider(object: item.rawValue as NSString)
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+                    }
+                }
+
+                // 1B. MULTI-DISPLAY NOTCH HOVER DRAWER
+                sectionCard(
+                    L("刘海悬停抽屉", "Notch Hover Drawer"),
+                    trailing: controller.guardianConfig.notchDrawerEnabled
+                        ? L("已开启", "On")
+                        : L("已关闭", "Off")
+                ) {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(L("在屏幕顶部刘海 / 顶边中央悬停呼出抽屉", "Hover Top Notch or Screen Edge to Peek"))
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(theme.textPrimary)
+                            Text(L(
+                                "鼠标移至任意显示器的刘海处或顶边中央稍作停顿，即可快速查看宠物状态、核心硬件与音乐/专注控制，多显示器均生效。",
+                                "Hover at the notch or top-center edge of any connected display for quick access to your pet, core metrics, and focus/music controls."
+                            ))
+                                .font(.system(size: 11))
+                                .foregroundStyle(theme.textMuted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 8)
+                        Toggle("", isOn: Binding(
+                            get: { controller.guardianConfig.notchDrawerEnabled },
+                            set: { controller.setNotchDrawerEnabled($0) }
+                        ))
+                        .toggleStyle(.switch)
+                        .labelsHidden()
                     }
                 }
 

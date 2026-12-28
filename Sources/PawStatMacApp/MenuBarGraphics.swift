@@ -35,7 +35,7 @@ public enum MenuBarItemKind: String, CaseIterable, Identifiable, Codable {
         case .loadStacked: return L("平均负载双行", "Load Average")
         case .wattsStacked: return L("整机功耗双行", "System Power (W)")
         case .batteryStacked: return L("电池余时 / 电量", "Battery & Time Left")
-        case .worldClock: return L("世界时钟 (UTC)", "World Clock (UTC)")
+        case .worldClock: return L("世界时钟", "World Clock")
         }
     }
 
@@ -126,9 +126,40 @@ public enum MenuBarInkMode: String, CaseIterable, Identifiable, Codable, Sendabl
     }
 }
 
+public struct WorldClockCity: Equatable, Identifiable, Sendable {
+    public let id: String          // IANA TimeZone identifier (e.g. "Asia/Tokyo")
+    public let defaultLabel: String // Compact 3-char menu bar tag (e.g. "TYO")
+    public let zhName: String
+    public let enName: String
+
+    public var displayName: String { L(zhName, enName) }
+
+    public static let presets: [WorldClockCity] = [
+        WorldClockCity(id: "UTC", defaultLabel: "UTC", zhName: "协调世界时 (UTC)", enName: "UTC"),
+        WorldClockCity(id: "Asia/Shanghai", defaultLabel: "BJS", zhName: "北京 / 上海", enName: "Beijing / Shanghai"),
+        WorldClockCity(id: "Asia/Tokyo", defaultLabel: "TYO", zhName: "东京", enName: "Tokyo"),
+        WorldClockCity(id: "Asia/Singapore", defaultLabel: "SGP", zhName: "新加坡", enName: "Singapore"),
+        WorldClockCity(id: "Asia/Dubai", defaultLabel: "DXB", zhName: "迪拜", enName: "Dubai"),
+        WorldClockCity(id: "Europe/London", defaultLabel: "LON", zhName: "伦敦", enName: "London"),
+        WorldClockCity(id: "Europe/Berlin", defaultLabel: "BER", zhName: "柏林 / 巴黎", enName: "Berlin / Paris"),
+        WorldClockCity(id: "America/New_York", defaultLabel: "NYC", zhName: "纽约 (美东)", enName: "New York (ET)"),
+        WorldClockCity(id: "America/Los_Angeles", defaultLabel: "SFO", zhName: "旧金山 / 洛杉矶 (美西)", enName: "San Francisco (PT)"),
+        WorldClockCity(id: "Australia/Sydney", defaultLabel: "SYD", zhName: "悉尼", enName: "Sydney")
+    ]
+}
+
 public struct MenuBarDisplayConfig: Equatable {
     public var iconOnlyMode: Bool = false
+    /// When enabled, automatically switches to rounded pet icon only on notched displays
+    /// (`NSScreen.safeAreaInsets.top > 0`), while keeping full metrics on external/non-notched displays.
+    public var notchIconOnlyMode: Bool = false
+    /// Smart Adaptive mode: stays a 22pt rounded pet icon with a 2px bottom micro status bar during normal load,
+    /// and automatically peeks a compact alert pill (e.g. `84°`, `92%`, `MEM!`, `12%`) only during spikes/alerts.
+    public var smartAdaptiveMode: Bool = false
     public var inkMode: MenuBarInkMode = .auto
+    public var worldClockTimeZoneId: String = "UTC"
+    public var worldClockLabel: String = "UTC"
+    public var worldClockUse24Hour: Bool = true
     public var activeMenuBarItems: [MenuBarItemKind] = [
         .petIcon,
         .cpuCapsule,
@@ -211,18 +242,21 @@ public struct MenuBarDisplayConfig: Equatable {
 
     public mutating func applyPresetFull() {
         iconOnlyMode = false
+        smartAdaptiveMode = false
         activeMenuBarItems = [.petIcon, .cpuCapsule, .gpuCapsule, .memCapsule, .ssdCapsule, .networkDualLine, .tempStacked, .loadStacked, .batteryStacked]
         activePopoverModules = [.pixelRoom, .cpuHistory, .coreRings, .loadUptime, .memoryRings, .disks, .networkBidirectional, .sensorsFans, .batteryBluetooth, .topProcesses]
     }
 
     public mutating func applyPresetCompact() {
         iconOnlyMode = false
+        smartAdaptiveMode = false
         activeMenuBarItems = [.petIcon, .cpuCapsule, .memCapsule, .wattsStacked, .tempStacked]
         activePopoverModules = [.pixelRoom, .cpuHistory, .memoryRings, .sensorsFans, .topProcesses]
     }
 
     public mutating func applyPresetIconOnly() {
         iconOnlyMode = true
+        smartAdaptiveMode = false
     }
 }
 
@@ -239,6 +273,38 @@ public enum MenuBarStripRenderer {
     @MainActor
     public static func invalidateDarkStatusBarCache() {
         lastDarkBarProbeTime = 0
+    }
+
+    @MainActor
+    public static func screenHasNotch(_ screen: NSScreen) -> Bool {
+        if screen.safeAreaInsets.top > 0 {
+            return true
+        }
+        if screen.auxiliaryTopLeftArea != nil || screen.auxiliaryTopRightArea != nil {
+            return true
+        }
+        return false
+    }
+
+    /// Detects whether the display the user is currently operating on has a physical camera notch.
+    /// In multi-monitor setups (e.g. external Main Display + built-in notched MacBook display),
+    /// follows the display containing the cursor so moving onto the notched MacBook immediately
+    /// collapses the menu bar to icon-only while working on the external monitor keeps full metrics.
+    @MainActor
+    public static func detectIsActiveScreenNotched() -> Bool {
+        let screens = NSScreen.screens
+        guard !screens.isEmpty else { return false }
+        if screens.count == 1 {
+            return screenHasNotch(screens[0])
+        }
+        let mouse = NSEvent.mouseLocation
+        if let underMouse = screens.first(where: { $0.frame.contains(mouse) }) {
+            return screenHasNotch(underMouse)
+        }
+        if let main = NSScreen.main {
+            return screenHasNotch(main)
+        }
+        return screenHasNotch(screens[0])
     }
 
     /// Inspects the real `NSStatusBarWindow` / `NSStatusBarButton` appearance managed by macOS WindowServer.
@@ -312,12 +378,32 @@ public enum MenuBarStripRenderer {
         return nil
     }
 
-    private static let utcFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.timeZone = TimeZone(identifier: "UTC")
-        f.dateFormat = "HH:mm"
-        return f
-    }()
+    @MainActor private static var cachedClockFormatterKey: String = ""
+    @MainActor private static var cachedClockFormatter: DateFormatter?
+
+    @MainActor
+    public static func formattedWorldClockTime(timeZoneId: String, use24Hour: Bool) -> String {
+        let key = "\(timeZoneId)|\(use24Hour)"
+        let formatter: DateFormatter
+        if let existing = cachedClockFormatter, cachedClockFormatterKey == key {
+            formatter = existing
+        } else {
+            let f = DateFormatter()
+            f.timeZone = TimeZone(identifier: timeZoneId) ?? TimeZone(identifier: "UTC")
+            f.dateFormat = use24Hour ? "HH:mm" : "h:mm"
+            cachedClockFormatter = f
+            cachedClockFormatterKey = key
+            formatter = f
+        }
+        return formatter.string(from: Date())
+    }
+
+    @MainActor
+    private static func sanitizedWorldClockLabel(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return "UTC" }
+        return String(trimmed.prefix(4)).uppercased()
+    }
 
     // Pre-allocated static fonts, paragraph styles & shadows (zero per-tick allocation!)
     @MainActor private static let livePillFont = NSFont.monospacedSystemFont(ofSize: 10.0, weight: .bold)
@@ -383,15 +469,46 @@ public enum MenuBarStripRenderer {
     @MainActor private static var lastStripFingerprint: String = ""
     @MainActor private static var lastCachedStripImage: NSImage?
 
+    /// Computes a compact auto-expanding alert tag for Smart Adaptive mode.
+    /// Returns `nil` during calm operation so the menu bar stays a single 22pt rounded pet icon.
+    public static func smartAdaptiveAlertTag(
+        snapshot: PawStatSnapshot,
+        pomodoro: PomodoroState
+    ) -> (text: String, accentHex: UInt32)? {
+        if snapshot.thermal.socCelsius >= 80.0 {
+            let color: UInt32 = snapshot.thermal.socCelsius >= 90.0 ? 0xEF4444 : 0xF59E0B
+            return (String(format: "%.0f°", snapshot.thermal.socCelsius), color)
+        }
+        if snapshot.memory.pressure == .critical {
+            return ("MEM!", 0xEF4444)
+        }
+        if snapshot.cpu.totalPercent >= 85.0 {
+            return (String(format: "%.0f%%", snapshot.cpu.totalPercent), 0x3B82F6)
+        }
+        if let bat = snapshot.battery, !bat.isPluggedIn, bat.chargePercent <= 15 {
+            return ("\(bat.chargePercent)%", 0xEF4444)
+        }
+        if pomodoro.isFocusingActive && pomodoro.remainingSeconds > 0 && pomodoro.remainingSeconds <= 60 {
+            return (pomodoro.formattedRemaining, 0xF59E0B)
+        }
+        return nil
+    }
+
     @MainActor
     private static func buildFingerprint(
         items: [MenuBarItemKind],
         snapshot: PawStatSnapshot,
         petBadgeCG: CGImage?,
+        config: MenuBarDisplayConfig,
         isDarkBar: Bool,
-        liveActivityTag: (text: String, accentHex: UInt32)?
+        liveActivityTag: (text: String, accentHex: UInt32)?,
+        showMicroStatusBar: Bool
     ) -> String {
         var fp = (isDarkBar ? "D" : "L") + "|" + PawL10n.resolved.rawValue
+        if showMicroStatusBar {
+            let loadBucket = Int((microStatusSeverity(snapshot: snapshot) * 10.0).rounded())
+            fp += "|MB:\(loadBucket)"
+        }
         if let tag = liveActivityTag {
             fp += "|LA:\(tag.text):\(tag.accentHex)"
         }
@@ -434,10 +551,48 @@ public enum MenuBarStripRenderer {
                     fp += "|B:AC:\(Int(snapshot.power.totalWatts.rounded()))"
                 }
             case .worldClock:
-                fp += "|U:\(utcFormatter.string(from: Date()))"
+                let label = sanitizedWorldClockLabel(config.worldClockLabel)
+                let timeStr = formattedWorldClockTime(timeZoneId: config.worldClockTimeZoneId, use24Hour: config.worldClockUse24Hour)
+                fp += "|U:\(label):\(timeStr)"
             }
         }
         return fp
+    }
+
+    private static func microStatusSeverity(snapshot: PawStatSnapshot) -> Double {
+        let cpuFrac = min(1.0, max(0.0, snapshot.cpu.totalPercent / 100.0))
+        let tempFrac = min(1.0, max(0.0, (snapshot.thermal.socCelsius - 40.0) / 55.0))
+        let memBoost: Double = snapshot.memory.pressure == .critical ? 0.95 : (snapshot.memory.pressure == .warn ? 0.68 : 0.0)
+        return max(0.12, max(cpuFrac, max(tempFrac, memBoost)))
+    }
+
+    @MainActor
+    private static func drawPetMicroStatusBar(x: CGFloat, snapshot: PawStatSnapshot, isDarkBar: Bool) {
+        let barW: CGFloat = 18
+        let barH: CGFloat = 2.0
+        let barY: CGFloat = 0.5
+        let severity = microStatusSeverity(snapshot: snapshot)
+        let fillW = max(3.0, barW * CGFloat(severity))
+
+        let trackColor = isDarkBar ? NSColor(white: 1.0, alpha: 0.22) : NSColor(white: 0.0, alpha: 0.18)
+        let fillColor: NSColor
+        if severity >= 0.85 {
+            fillColor = redFill
+        } else if severity >= 0.65 {
+            fillColor = amberFill
+        } else if severity >= 0.42 {
+            fillColor = blueFill
+        } else {
+            fillColor = NSColor(srgbRed: 0.20, green: 0.78, blue: 0.35, alpha: 1.0)
+        }
+
+        let trackPath = NSBezierPath(roundedRect: NSRect(x: x, y: barY, width: barW, height: barH), xRadius: 1, yRadius: 1)
+        trackColor.setFill()
+        trackPath.fill()
+
+        let fillPath = NSBezierPath(roundedRect: NSRect(x: x, y: barY, width: fillW, height: barH), xRadius: 1, yRadius: 1)
+        fillColor.setFill()
+        fillPath.fill()
     }
 
     /// Renders a pixel-sharp @2x macOS menu bar NSImage containing vertical capsule meters,
@@ -449,14 +604,25 @@ public enum MenuBarStripRenderer {
         config: MenuBarDisplayConfig,
         isDarkBar: Bool,
         liveActivityTag: (text: String, accentHex: UInt32)? = nil,
-        useCache: Bool = true
+        useCache: Bool = true,
+        effectiveIconOnly: Bool? = nil,
+        showMicroStatusBar: Bool = false
     ) -> NSImage {
-        let items: [MenuBarItemKind] = config.iconOnlyMode
+        let iconOnly = effectiveIconOnly ?? config.iconOnlyMode
+        let items: [MenuBarItemKind] = iconOnly
             ? [.petIcon]
             : (config.activeMenuBarItems.isEmpty ? [.petIcon] : config.activeMenuBarItems)
 
         let fingerprint = useCache
-            ? buildFingerprint(items: items, snapshot: snapshot, petBadgeCG: petBadgeCG, isDarkBar: isDarkBar, liveActivityTag: liveActivityTag)
+            ? buildFingerprint(
+                items: items,
+                snapshot: snapshot,
+                petBadgeCG: petBadgeCG,
+                config: config,
+                isDarkBar: isDarkBar,
+                liveActivityTag: liveActivityTag,
+                showMicroStatusBar: showMicroStatusBar
+            )
             : ""
         if useCache, fingerprint == lastStripFingerprint, let cached = lastCachedStripImage {
             return cached
@@ -469,7 +635,7 @@ public enum MenuBarStripRenderer {
         let livePillWidth: CGFloat = {
             guard let tag = liveActivityTag, !tag.text.isEmpty else { return 0 }
             let sz = NSAttributedString(string: tag.text, attributes: [.font: livePillFont]).size()
-            return min(104, ceil(sz.width) + 18)
+            return min(78, ceil(sz.width) + 16)
         }()
         let hasLivePill = livePillWidth > 0
         let petIconIdx = items.firstIndex(of: .petIcon)
@@ -521,8 +687,14 @@ public enum MenuBarStripRenderer {
                 switch item {
                 case .petIcon:
                     if let badge = petBadgeCG {
-                        let iconRect = CGRect(x: x, y: 2, width: 18, height: 18)
+                        let iconY: CGFloat = showMicroStatusBar ? 3.5 : 2.0
+                        let iconSize: CGFloat = showMicroStatusBar ? 16.5 : 18.0
+                        let iconX: CGFloat = x + (18.0 - iconSize) * 0.5
+                        let iconRect = CGRect(x: iconX, y: iconY, width: iconSize, height: iconSize)
                         cg.draw(badge, in: iconRect)
+                    }
+                    if showMicroStatusBar {
+                        drawPetMicroStatusBar(x: x, snapshot: snapshot, isDarkBar: isDarkBar)
                     }
 
                 case .cpuCapsule:
@@ -630,9 +802,11 @@ public enum MenuBarStripRenderer {
                     }
 
                 case .worldClock:
+                    let clockTop = sanitizedWorldClockLabel(config.worldClockLabel)
+                    let clockBottom = formattedWorldClockTime(timeZoneId: config.worldClockTimeZoneId, use24Hour: config.worldClockUse24Hour)
                     drawDualLineText(
                         x: x, width: w,
-                        top: "UTC", bottom: utcFormatter.string(from: Date()),
+                        top: clockTop, bottom: clockBottom,
                         topColor: labelText, bottomColor: primaryText,
                         topFont: font80Bold, bottomFont: font95Semi,
                         alignRight: false, shadow: textShadow

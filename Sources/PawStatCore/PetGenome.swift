@@ -737,23 +737,27 @@ public struct PetGenome: Codable, Sendable, Equatable, Identifiable {
         )
     }
 
+    private static let allPresetsCache = LanguageVersionedCache<[PetGenome]>()
+
     public static var allPresets: [PetGenome] {
-        [
-            .orangeCat,
-            .shibaDog,
-            .cyberBlackCat,
-            .calicoFoldCat,
-            .corgiDog,
-            .goldenDog,
-            .americanShorthairCat,
-            .siameseCat,
-            .tuxedoCat,
-            .britishBlueCat,
-            .borderCollieDog,
-            .samoyedDog,
-            .redPanda,
-            .capybara
-        ]
+        allPresetsCache.value {
+            [
+                .orangeCat,
+                .shibaDog,
+                .cyberBlackCat,
+                .calicoFoldCat,
+                .corgiDog,
+                .goldenDog,
+                .americanShorthairCat,
+                .siameseCat,
+                .tuxedoCat,
+                .britishBlueCat,
+                .borderCollieDog,
+                .samoyedDog,
+                .redPanda,
+                .capybara
+            ]
+        }
     }
 }
 

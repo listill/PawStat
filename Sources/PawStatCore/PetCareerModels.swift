@@ -48,61 +48,93 @@ public struct RoomDecorItem: Codable, Equatable, Identifiable, Sendable {
         self.symbol = symbol
     }
 
+    private struct Catalog: Sendable {
+        let allItems: [RoomDecorItem]
+        let byId: [String: RoomDecorItem]
+        let bySlot: [RoomDecorSlot: [RoomDecorItem]]
+        let defaultBySlot: [RoomDecorSlot: RoomDecorItem]
+        let defaultEquippedMap: [String: String]
+        let defaultOwnedIds: [String]
+    }
+
+    private static let catalogCache = LanguageVersionedCache<Catalog>()
+
+    private static var catalog: Catalog {
+        catalogCache.value {
+            let items: [RoomDecorItem] = [
+                // leftDesk
+                RoomDecorItem(id: "decor_brass_lamp", slot: .leftDesk, name: L("黄铜台灯", "Brass Desk Lamp"), cost: 0, description: L("经典暖光黄铜护眼台灯", "Classic warm-glow brass desk lamp"), symbol: "lamp.desk"),
+                RoomDecorItem(id: "decor_pixel_clock", slot: .leftDesk, name: L("翻页像素钟", "Flip Pixel Clock"), cost: 50, description: L("复古机械翻页数字像素桌钟", "Retro mechanical split-flap pixel clock"), symbol: "clock.fill"),
+                RoomDecorItem(id: "decor_mini_fan", slot: .leftDesk, name: L("复古小风扇", "Retro Mini Fan"), cost: 65, description: L("夏日解暑的薄荷绿桌面小风扇", "Mint-green desk fan for a cool summer breeze"), symbol: "fan.desk.fill"),
+
+                // deskComputer
+                RoomDecorItem(id: "decor_mac_mini", slot: .deskComputer, name: L("银色 Mac mini", "Silver Mac mini"), cost: 0, description: L("低功耗常亮静音桌搭主机", "Whisper-quiet, low-power always-on desk Mac"), symbol: "macmini"),
+                RoomDecorItem(id: "decor_mac_studio", slot: .deskComputer, name: "Mac Studio", cost: 90, description: L("高算力本地大模型桌搭巨兽", "High-compute powerhouse built for local LLMs"), symbol: "macstudio"),
+                RoomDecorItem(id: "decor_retro_crt", slot: .deskComputer, name: L("复古 CRT 显示器", "Retro CRT Monitor"), cost: 110, description: L("带暖色荧光扫描线的经典一体机", "Classic all-in-one display with warm phosphor scanlines"), symbol: "desktopcomputer"),
+
+                // rightDesk
+                RoomDecorItem(id: "decor_hand_pour", slot: .rightDesk, name: L("手冲咖啡壶", "Pour-Over Kettle"), cost: 0, description: L("现磨热美式与抹茶手冲茶具", "Fresh pour-over coffee & matcha brewing set"), symbol: "cup.and.saucer.fill"),
+                RoomDecorItem(id: "decor_pixel_figure", slot: .rightDesk, name: L("像素手办", "Pixel Figurine"), cost: 60, description: L("摆在桌角的萌系像素宇航员手办", "Cute pixel astronaut collectible for your desk corner"), symbol: "figure.stand"),
+                RoomDecorItem(id: "decor_gold_trophy", slot: .rightDesk, name: L("金色值班奖杯", "Golden Duty Trophy"), cost: 140, description: L("颁给满勤守护神宠的纯金奖杯", "Solid-gold trophy for a dedicated desk guardian"), symbol: "trophy.fill"),
+
+                // shelfTop
+                RoomDecorItem(id: "decor_plush_perch", slot: .shelfTop, name: L("奶油软垫窝", "Cream Plush Nest"), cost: 0, description: L("软乎乎的书架顶层观景猫窝", "Fluffy top-shelf perch bed with a room view"), symbol: "bed.double.fill"),
+                RoomDecorItem(id: "decor_succulent_row", slot: .shelfTop, name: L("多肉小排盆", "Succulent Row"), cost: 55, description: L("一排胖嘟嘟的治愈系多肉盆栽", "A cozy row of plump potted succulents"), symbol: "leaf.fill"),
+
+                // shelfMid
+                RoomDecorItem(id: "decor_vinyl_classic", slot: .shelfMid, name: L("黑胶唱机", "Vinyl Turntable"), cost: 0, description: L("联动音乐 App 旋转的复古唱机", "Retro turntable that spins in sync with your music"), symbol: "opticaldisc.fill"),
+                RoomDecorItem(id: "decor_studio_monitors", slot: .shelfMid, name: L("监听音箱", "Studio Monitors"), cost: 85, description: L("木纹 Hi-Fi 桌面近场监听音箱", "Wood-grain Hi-Fi nearfield studio monitors"), symbol: "hifispeaker.2.fill"),
+                RoomDecorItem(id: "decor_warm_neon_sign", slot: .shelfMid, name: L("暖光灯牌", "Warm Neon Sign"), cost: 120, description: L("散发琥珀柔光的像素小爪灯牌", "Pixel paw neon sign casting a soft amber glow"), symbol: "sparkles"),
+
+                // wallFrame
+                RoomDecorItem(id: "decor_badge_board", slot: .wallFrame, name: L("暖木勋章框", "Warm Wood Badge Board"), cost: 0, description: L("展示已钉选 3 枚像素勋章的墙框", "Wall frame displaying up to 3 pinned pixel badges"), symbol: "rosette"),
+                RoomDecorItem(id: "decor_botanical_frame", slot: .wallFrame, name: L("植物挂画", "Botanical Art Frame"), cost: 70, description: L("清新北欧风龟背竹像素挂画", "Nordic-style pixel monstera leaf wall art"), symbol: "photo.artframe")
+            ]
+            let byId = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+            let bySlot = Dictionary(grouping: items, by: \.slot)
+            var defaultBySlot: [RoomDecorSlot: RoomDecorItem] = [:]
+            var defaultEquippedMap: [String: String] = [:]
+            for slot in RoomDecorSlot.allCases {
+                let slotItems = bySlot[slot] ?? []
+                if let def = slotItems.first(where: { $0.cost == 0 }) ?? slotItems.first {
+                    defaultBySlot[slot] = def
+                    defaultEquippedMap[slot.rawValue] = def.id
+                }
+            }
+            let defaultOwnedIds = items.filter { $0.cost == 0 }.map(\.id)
+            return Catalog(
+                allItems: items,
+                byId: byId,
+                bySlot: bySlot,
+                defaultBySlot: defaultBySlot,
+                defaultEquippedMap: defaultEquippedMap,
+                defaultOwnedIds: defaultOwnedIds
+            )
+        }
+    }
+
     public static var allItems: [RoomDecorItem] {
-        [
-            // leftDesk
-            RoomDecorItem(id: "decor_brass_lamp", slot: .leftDesk, name: L("黄铜台灯", "Brass Desk Lamp"), cost: 0, description: L("经典暖光黄铜护眼台灯", "Classic warm-glow brass desk lamp"), symbol: "lamp.desk"),
-            RoomDecorItem(id: "decor_pixel_clock", slot: .leftDesk, name: L("翻页像素钟", "Flip Pixel Clock"), cost: 50, description: L("复古机械翻页数字像素桌钟", "Retro mechanical split-flap pixel clock"), symbol: "clock.fill"),
-            RoomDecorItem(id: "decor_mini_fan", slot: .leftDesk, name: L("复古小风扇", "Retro Mini Fan"), cost: 65, description: L("夏日解暑的薄荷绿桌面小风扇", "Mint-green desk fan for a cool summer breeze"), symbol: "fan.desk.fill"),
-
-            // deskComputer
-            RoomDecorItem(id: "decor_mac_mini", slot: .deskComputer, name: L("银色 Mac mini", "Silver Mac mini"), cost: 0, description: L("低功耗常亮静音桌搭主机", "Whisper-quiet, low-power always-on desk Mac"), symbol: "macmini"),
-            RoomDecorItem(id: "decor_mac_studio", slot: .deskComputer, name: "Mac Studio", cost: 90, description: L("高算力本地大模型桌搭巨兽", "High-compute powerhouse built for local LLMs"), symbol: "macstudio"),
-            RoomDecorItem(id: "decor_retro_crt", slot: .deskComputer, name: L("复古 CRT 显示器", "Retro CRT Monitor"), cost: 110, description: L("带暖色荧光扫描线的经典一体机", "Classic all-in-one display with warm phosphor scanlines"), symbol: "desktopcomputer"),
-
-            // rightDesk
-            RoomDecorItem(id: "decor_hand_pour", slot: .rightDesk, name: L("手冲咖啡壶", "Pour-Over Kettle"), cost: 0, description: L("现磨热美式与抹茶手冲茶具", "Fresh pour-over coffee & matcha brewing set"), symbol: "cup.and.saucer.fill"),
-            RoomDecorItem(id: "decor_pixel_figure", slot: .rightDesk, name: L("像素手办", "Pixel Figurine"), cost: 60, description: L("摆在桌角的萌系像素宇航员手办", "Cute pixel astronaut collectible for your desk corner"), symbol: "figure.stand"),
-            RoomDecorItem(id: "decor_gold_trophy", slot: .rightDesk, name: L("金色值班奖杯", "Golden Duty Trophy"), cost: 140, description: L("颁给满勤守护神宠的纯金奖杯", "Solid-gold trophy for a dedicated desk guardian"), symbol: "trophy.fill"),
-
-            // shelfTop
-            RoomDecorItem(id: "decor_plush_perch", slot: .shelfTop, name: L("奶油软垫窝", "Cream Plush Nest"), cost: 0, description: L("软乎乎的书架顶层观景猫窝", "Fluffy top-shelf perch bed with a room view"), symbol: "bed.double.fill"),
-            RoomDecorItem(id: "decor_succulent_row", slot: .shelfTop, name: L("多肉小排盆", "Succulent Row"), cost: 55, description: L("一排胖嘟嘟的治愈系多肉盆栽", "A cozy row of plump potted succulents"), symbol: "leaf.fill"),
-
-            // shelfMid
-            RoomDecorItem(id: "decor_vinyl_classic", slot: .shelfMid, name: L("黑胶唱机", "Vinyl Turntable"), cost: 0, description: L("联动音乐 App 旋转的复古唱机", "Retro turntable that spins in sync with your music"), symbol: "opticaldisc.fill"),
-            RoomDecorItem(id: "decor_studio_monitors", slot: .shelfMid, name: L("监听音箱", "Studio Monitors"), cost: 85, description: L("木纹 Hi-Fi 桌面近场监听音箱", "Wood-grain Hi-Fi nearfield studio monitors"), symbol: "hifispeaker.2.fill"),
-            RoomDecorItem(id: "decor_warm_neon_sign", slot: .shelfMid, name: L("暖光灯牌", "Warm Neon Sign"), cost: 120, description: L("散发琥珀柔光的像素小爪灯牌", "Pixel paw neon sign casting a soft amber glow"), symbol: "sparkles"),
-
-            // wallFrame
-            RoomDecorItem(id: "decor_badge_board", slot: .wallFrame, name: L("暖木勋章框", "Warm Wood Badge Board"), cost: 0, description: L("展示已钉选 3 枚像素勋章的墙框", "Wall frame displaying up to 3 pinned pixel badges"), symbol: "rosette"),
-            RoomDecorItem(id: "decor_botanical_frame", slot: .wallFrame, name: L("植物挂画", "Botanical Art Frame"), cost: 70, description: L("清新北欧风龟背竹像素挂画", "Nordic-style pixel monstera leaf wall art"), symbol: "photo.artframe")
-        ]
+        catalog.allItems
     }
 
     public static var defaultEquippedMap: [String: String] {
-        var map: [String: String] = [:]
-        for slot in RoomDecorSlot.allCases {
-            map[slot.rawValue] = defaultItem(for: slot).id
-        }
-        return map
+        catalog.defaultEquippedMap
     }
 
     public static var defaultOwnedIds: [String] {
-        allItems.filter { $0.cost == 0 }.map(\.id)
+        catalog.defaultOwnedIds
     }
 
     public static func defaultItem(for slot: RoomDecorSlot) -> RoomDecorItem {
-        allItems.first(where: { $0.slot == slot && $0.cost == 0 })
-            ?? allItems.first(where: { $0.slot == slot })!
+        catalog.defaultBySlot[slot]!
     }
 
     public static func items(for slot: RoomDecorSlot) -> [RoomDecorItem] {
-        allItems.filter { $0.slot == slot }
+        catalog.bySlot[slot] ?? []
     }
 
     public static func item(id: String) -> RoomDecorItem? {
-        allItems.first(where: { $0.id == id })
+        catalog.byId[id]
     }
 }
 
@@ -220,33 +252,50 @@ public struct PawBadgeDefinition: Codable, Equatable, Identifiable, Sendable {
         self.tier = tier
     }
 
+    private struct Catalog: Sendable {
+        let allBadges: [PawBadgeDefinition]
+        let byId: [String: PawBadgeDefinition]
+    }
+
+    private static let catalogCache = LanguageVersionedCache<Catalog>()
+
+    private static var catalog: Catalog {
+        catalogCache.value {
+            let badges: [PawBadgeDefinition] = [
+                PawBadgeDefinition(id: "first_pet", name: L("初次摸头", "First Headpat"), description: L("第一次轻拍安抚你的像素搭子", "Give your pixel buddy its very first headpat"), symbol: "hand.wave.fill", accentHex: "#F59E0B", rewardCoins: 10, tier: .bronze),
+                PawBadgeDefinition(id: "pet_lover_20", name: L("揉毛大师", "Fluff Whisperer"), description: L("累计摸头互动达到 20 次", "Pet your desk buddy 20 times in total"), symbol: "heart.fill", accentHex: "#EC4899", rewardCoins: 30, tier: .silver),
+                PawBadgeDefinition(id: "first_coffee", name: L("第一杯手冲", "First Pour-Over"), description: L("在咖啡茶柜冲泡第一杯热饮", "Brew your first hot drink at the coffee bar"), symbol: "cup.and.saucer.fill", accentHex: "#D97706", rewardCoins: 10, tier: .bronze),
+                PawBadgeDefinition(id: "caffeine_10", name: L("咖啡星人", "Caffeine Regular"), description: L("累计品尝 10 杯手冲咖啡或抹茶", "Enjoy 10 cups of pour-over coffee or matcha"), symbol: "mug.fill", accentHex: "#B45309", rewardCoins: 35, tier: .silver),
+                PawBadgeDefinition(id: "ball_hunter_5", name: L("捕球好手", "Yarn Chaser"), description: L("累计在地毯追扑毛线球 5 次", "Chase the yarn ball across the rug 5 times"), symbol: "sportscourt.fill", accentHex: "#F97316", rewardCoins: 20, tier: .bronze),
+                PawBadgeDefinition(id: "ball_master_25", name: L("毛线球传说", "Yarn Ball Legend"), description: L("累计追扑毛线球达到 25 次", "Chase the yarn ball 25 times in total"), symbol: "flame.fill", accentHex: "#EF4444", rewardCoins: 50, tier: .gold),
+                PawBadgeDefinition(id: "green_thumb_3", name: L("绿植园丁", "Green Thumb"), description: L("累计为治愈盆栽浇水 3 次", "Water the cozy houseplant 3 times"), symbol: "drop.fill", accentHex: "#10B981", rewardCoins: 20, tier: .bronze),
+                PawBadgeDefinition(id: "botanist_12", name: L("暖屋花匠", "Room Botanist"), description: L("累计浇水照料盆栽达到 12 次", "Water and care for the houseplant 12 times"), symbol: "leaf.fill", accentHex: "#059669", rewardCoins: 45, tier: .silver),
+                PawBadgeDefinition(id: "random_encounter_3", name: L("奇遇探险家", "Curiosity Seeker"), description: L("完成 3 次暖屋随机奇遇互动", "Complete 3 surprise cozy room encounters"), symbol: "sparkles", accentHex: "#8B5CF6", rewardCoins: 25, tier: .bronze),
+                PawBadgeDefinition(id: "random_encounter_15", name: L("幸运星体质", "Lucky Star"), description: L("累计完成 15 次房间奇遇事件", "Complete 15 surprise cozy room encounters"), symbol: "star.fill", accentHex: "#A855F7", rewardCoins: 60, tier: .gold),
+                PawBadgeDefinition(id: "companion_1h", name: L("陪伴满一小时", "First Hour Together"), description: L("与宠物共同在线值班满 60 分钟", "Keep watch together on duty for 60 minutes"), symbol: "clock.fill", accentHex: "#3B82F6", rewardCoins: 25, tier: .bronze),
+                PawBadgeDefinition(id: "companion_10h", name: L("长期搭子", "True Desk Partner"), description: L("累计在线陪伴值班达到 10 小时", "Log 10 hours of desk companion duty"), symbol: "hourglass", accentHex: "#2563EB", rewardCoins: 60, tier: .gold),
+                PawBadgeDefinition(id: "ai_coder_1h", name: L("AI 编程搭档", "AI Pair Coder"), description: L("在 AI Coding 状态下并肩工作 60 分钟", "Code side-by-side in AI Coding mode for 60 minutes"), symbol: "chevron.left.forwardslash.chevron.right", accentHex: "#38BDF8", rewardCoins: 35, tier: .silver),
+                PawBadgeDefinition(id: "ai_coder_10h", name: L("全栈夜航员", "Full-Stack Night Owl"), description: L("累计 AI Coding 陪伴时长达 10 小时", "Log 10 hours together in AI Coding mode"), symbol: "terminal.fill", accentHex: "#0284C7", rewardCoins: 80, tier: .gold),
+                PawBadgeDefinition(id: "llm_whisperer", name: L("算力驯兽师", "LLM Whisperer"), description: L("陪伴本地大模型推理满 30 分钟", "Keep watch during 30 minutes of local LLM inference"), symbol: "cpu.fill", accentHex: "#F59E0B", rewardCoins: 45, tier: .silver),
+                PawBadgeDefinition(id: "lofi_dj", name: L("黑胶旋律家", "Lo-Fi Vinyl DJ"), description: L("伴随音乐与黑胶唱机律动满 30 分钟", "Groove to music and the vinyl deck for 30 minutes"), symbol: "music.note", accentHex: "#10B981", rewardCoins: 30, tier: .silver),
+                PawBadgeDefinition(id: "cool_guardian", name: L("冷静散热官", "Cool Operator"), description: L("保持机身清爽温控连续值班 60 分钟", "Keep your Mac running cool for 60 consecutive minutes"), symbol: "snowflake", accentHex: "#06B6D4", rewardCoins: 35, tier: .silver),
+                PawBadgeDefinition(id: "thermal_survivor", name: L("高温逆行者", "Thermal Veteran"), description: L("见证过一次 ≥ 78°C 的高负载烧机时刻", "Witness a heavy-load thermal spike of 78°C or higher"), symbol: "thermometer.high", accentHex: "#EF4444", rewardCoins: 40, tier: .silver),
+                PawBadgeDefinition(id: "decor_collector", name: L("桌搭收藏家", "Decor Collector"), description: L("累计拥有 8 件及以上暖屋桌搭摆件", "Collect 8 or more cozy room decor items"), symbol: "shippingbox.fill", accentHex: "#D97706", rewardCoins: 45, tier: .gold),
+                PawBadgeDefinition(id: "level_15_architect", name: L("资深架构宠", "Senior Architect Pet"), description: L("宠物等级晋升至 Lv.15 全栈 AI 架构宠", "Reach Lv.15 Full-Stack AI Architect rank"), symbol: "crown.fill", accentHex: "#FACC15", rewardCoins: 100, tier: .legend)
+            ]
+            return Catalog(
+                allBadges: badges,
+                byId: Dictionary(uniqueKeysWithValues: badges.map { ($0.id, $0) })
+            )
+        }
+    }
+
     public static var allBadges: [PawBadgeDefinition] {
-        [
-            PawBadgeDefinition(id: "first_pet", name: L("初次摸头", "First Headpat"), description: L("第一次轻拍安抚你的像素搭子", "Give your pixel buddy its very first headpat"), symbol: "hand.wave.fill", accentHex: "#F59E0B", rewardCoins: 10, tier: .bronze),
-            PawBadgeDefinition(id: "pet_lover_20", name: L("揉毛大师", "Fluff Whisperer"), description: L("累计摸头互动达到 20 次", "Pet your desk buddy 20 times in total"), symbol: "heart.fill", accentHex: "#EC4899", rewardCoins: 30, tier: .silver),
-            PawBadgeDefinition(id: "first_coffee", name: L("第一杯手冲", "First Pour-Over"), description: L("在咖啡茶柜冲泡第一杯热饮", "Brew your first hot drink at the coffee bar"), symbol: "cup.and.saucer.fill", accentHex: "#D97706", rewardCoins: 10, tier: .bronze),
-            PawBadgeDefinition(id: "caffeine_10", name: L("咖啡星人", "Caffeine Regular"), description: L("累计品尝 10 杯手冲咖啡或抹茶", "Enjoy 10 cups of pour-over coffee or matcha"), symbol: "mug.fill", accentHex: "#B45309", rewardCoins: 35, tier: .silver),
-            PawBadgeDefinition(id: "ball_hunter_5", name: L("捕球好手", "Yarn Chaser"), description: L("累计在地毯追扑毛线球 5 次", "Chase the yarn ball across the rug 5 times"), symbol: "sportscourt.fill", accentHex: "#F97316", rewardCoins: 20, tier: .bronze),
-            PawBadgeDefinition(id: "ball_master_25", name: L("毛线球传说", "Yarn Ball Legend"), description: L("累计追扑毛线球达到 25 次", "Chase the yarn ball 25 times in total"), symbol: "flame.fill", accentHex: "#EF4444", rewardCoins: 50, tier: .gold),
-            PawBadgeDefinition(id: "green_thumb_3", name: L("绿植园丁", "Green Thumb"), description: L("累计为治愈盆栽浇水 3 次", "Water the cozy houseplant 3 times"), symbol: "drop.fill", accentHex: "#10B981", rewardCoins: 20, tier: .bronze),
-            PawBadgeDefinition(id: "botanist_12", name: L("暖屋花匠", "Room Botanist"), description: L("累计浇水照料盆栽达到 12 次", "Water and care for the houseplant 12 times"), symbol: "leaf.fill", accentHex: "#059669", rewardCoins: 45, tier: .silver),
-            PawBadgeDefinition(id: "random_encounter_3", name: L("奇遇探险家", "Curiosity Seeker"), description: L("完成 3 次暖屋随机奇遇互动", "Complete 3 surprise cozy room encounters"), symbol: "sparkles", accentHex: "#8B5CF6", rewardCoins: 25, tier: .bronze),
-            PawBadgeDefinition(id: "random_encounter_15", name: L("幸运星体质", "Lucky Star"), description: L("累计完成 15 次房间奇遇事件", "Complete 15 surprise cozy room encounters"), symbol: "star.fill", accentHex: "#A855F7", rewardCoins: 60, tier: .gold),
-            PawBadgeDefinition(id: "companion_1h", name: L("陪伴满一小时", "First Hour Together"), description: L("与宠物共同在线值班满 60 分钟", "Keep watch together on duty for 60 minutes"), symbol: "clock.fill", accentHex: "#3B82F6", rewardCoins: 25, tier: .bronze),
-            PawBadgeDefinition(id: "companion_10h", name: L("长期搭子", "True Desk Partner"), description: L("累计在线陪伴值班达到 10 小时", "Log 10 hours of desk companion duty"), symbol: "hourglass", accentHex: "#2563EB", rewardCoins: 60, tier: .gold),
-            PawBadgeDefinition(id: "ai_coder_1h", name: L("AI 编程搭档", "AI Pair Coder"), description: L("在 AI Coding 状态下并肩工作 60 分钟", "Code side-by-side in AI Coding mode for 60 minutes"), symbol: "chevron.left.forwardslash.chevron.right", accentHex: "#38BDF8", rewardCoins: 35, tier: .silver),
-            PawBadgeDefinition(id: "ai_coder_10h", name: L("全栈夜航员", "Full-Stack Night Owl"), description: L("累计 AI Coding 陪伴时长达 10 小时", "Log 10 hours together in AI Coding mode"), symbol: "terminal.fill", accentHex: "#0284C7", rewardCoins: 80, tier: .gold),
-            PawBadgeDefinition(id: "llm_whisperer", name: L("算力驯兽师", "LLM Whisperer"), description: L("陪伴本地大模型推理满 30 分钟", "Keep watch during 30 minutes of local LLM inference"), symbol: "cpu.fill", accentHex: "#F59E0B", rewardCoins: 45, tier: .silver),
-            PawBadgeDefinition(id: "lofi_dj", name: L("黑胶旋律家", "Lo-Fi Vinyl DJ"), description: L("伴随音乐与黑胶唱机律动满 30 分钟", "Groove to music and the vinyl deck for 30 minutes"), symbol: "music.note", accentHex: "#10B981", rewardCoins: 30, tier: .silver),
-            PawBadgeDefinition(id: "cool_guardian", name: L("冷静散热官", "Cool Operator"), description: L("保持机身清爽温控连续值班 60 分钟", "Keep your Mac running cool for 60 consecutive minutes"), symbol: "snowflake", accentHex: "#06B6D4", rewardCoins: 35, tier: .silver),
-            PawBadgeDefinition(id: "thermal_survivor", name: L("高温逆行者", "Thermal Veteran"), description: L("见证过一次 ≥ 78°C 的高负载烧机时刻", "Witness a heavy-load thermal spike of 78°C or higher"), symbol: "thermometer.high", accentHex: "#EF4444", rewardCoins: 40, tier: .silver),
-            PawBadgeDefinition(id: "decor_collector", name: L("桌搭收藏家", "Decor Collector"), description: L("累计拥有 8 件及以上暖屋桌搭摆件", "Collect 8 or more cozy room decor items"), symbol: "shippingbox.fill", accentHex: "#D97706", rewardCoins: 45, tier: .gold),
-            PawBadgeDefinition(id: "level_15_architect", name: L("资深架构宠", "Senior Architect Pet"), description: L("宠物等级晋升至 Lv.15 全栈 AI 架构宠", "Reach Lv.15 Full-Stack AI Architect rank"), symbol: "crown.fill", accentHex: "#FACC15", rewardCoins: 100, tier: .legend)
-        ]
+        catalog.allBadges
     }
 
     public static func badge(id: String) -> PawBadgeDefinition? {
-        allBadges.first(where: { $0.id == id })
+        catalog.byId[id]
     }
 
     public func progress(for life: PetLifeState) -> PawBadgeProgress {

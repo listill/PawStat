@@ -13,45 +13,55 @@ struct TertiaryDiskDetailView: View {
     @ObservedObject var controller: AppController
     let theme: PawTheme
 
-    @State private var detail: DiskDetailSnapshot
+    @State private var detail: DiskDetailSnapshot? = nil
     @State private var copiedKey: String? = nil
     @State private var ejectMessage: String? = nil
     @State private var ejectSucceeded: Bool = false
-
-    private let refreshTimer = Timer.publish(every: 3.0, on: .main, in: .common).autoconnect()
-
-    init(mountPoint: String, volumeName: String, controller: AppController, theme: PawTheme) {
-        self.mountPoint = mountPoint
-        self.volumeName = volumeName
-        self.controller = controller
-        self.theme = theme
-        _detail = State(initialValue: DiskDetailInspector.inspect(mountPoint: mountPoint, fallbackName: volumeName))
-    }
 
     private var liveVolume: VolumeMetrics? {
         controller.snapshot.volumes.first(where: { $0.mountPoint == mountPoint })
     }
 
+    private func refreshAsync() async {
+        let mp = mountPoint
+        let name = volumeName
+        let captured = await Task.detached(priority: .utility) {
+            DiskDetailInspector.inspect(mountPoint: mp, fallbackName: name)
+        }.value
+        guard !Task.isCancelled else { return }
+        detail = captured
+    }
+
     var body: some View {
         let _ = controller.appLanguage
         VStack(alignment: .leading, spacing: 10) {
-            headerBar
-            capacityCard
-            hardwareCard
-            ioCard
-            actionsBar
+            if let detail {
+                headerBar(detail)
+                capacityCard(detail)
+                hardwareCard(detail)
+                ioCard(detail)
+                actionsBar(detail)
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(L("正在读取磁盘信息…", "Inspecting volume…"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(theme.textMuted)
+                }
+                .padding(.vertical, 12)
+            }
         }
-        .onAppear {
-            detail = DiskDetailInspector.inspect(mountPoint: mountPoint, fallbackName: volumeName)
-        }
-        .onReceive(refreshTimer) { _ in
-            if !ejectSucceeded {
-                detail = DiskDetailInspector.inspect(mountPoint: mountPoint, fallbackName: volumeName)
+        .task {
+            while !Task.isCancelled {
+                if !ejectSucceeded {
+                    await refreshAsync()
+                }
+                try? await Task.sleep(for: .seconds(3.5))
             }
         }
     }
 
-    private var headerBar: some View {
+    private func headerBar(_ detail: DiskDetailSnapshot) -> some View {
         HStack(spacing: 6) {
             Image(systemName: detail.isExternal ? "externaldrive.fill" : "internaldrive.fill")
                 .font(.system(size: 11.5, weight: .semibold))
@@ -78,7 +88,7 @@ struct TertiaryDiskDetailView: View {
         }
     }
 
-    private var capacityCard: some View {
+    private func capacityCard(_ detail: DiskDetailSnapshot) -> some View {
         let usedFrac = detail.totalBytes > 0 ? Double(detail.usedBytes) / Double(detail.totalBytes) : 0
         let barColor: Color = usedFrac >= 0.90 ? theme.accentRed : (usedFrac >= 0.80 ? theme.accentAmber : theme.accentBlue)
 
@@ -101,7 +111,7 @@ struct TertiaryDiskDetailView: View {
         }
     }
 
-    private var hardwareCard: some View {
+    private func hardwareCard(_ detail: DiskDetailSnapshot) -> some View {
         let smartOk = detail.smartStatus?.lowercased().contains("verified") == true
         let smartText: String = {
             guard let s = detail.smartStatus else { return L("正常", "Verified") }
@@ -132,7 +142,7 @@ struct TertiaryDiskDetailView: View {
         }
     }
 
-    private var ioCard: some View {
+    private func ioCard(_ detail: DiskDetailSnapshot) -> some View {
         let readRate = liveVolume?.readBytesPerSec ?? 0
         let writeRate = liveVolume?.writeBytesPerSec ?? 0
 
@@ -154,7 +164,7 @@ struct TertiaryDiskDetailView: View {
         }
     }
 
-    private var actionsBar: some View {
+    private func actionsBar(_ detail: DiskDetailSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Button {
@@ -276,8 +286,7 @@ struct TertiaryBatteryDetailView: View {
     @ObservedObject var controller: AppController
     let theme: PawTheme
 
-    @State private var detail: BatteryDetailSnapshot = BatteryDetailInspector.capture()
-    private let refreshTimer = Timer.publish(every: 2.5, on: .main, in: .common).autoconnect()
+    @State private var detail: BatteryDetailSnapshot? = nil
 
     private func formatMinutes(_ mins: Int) -> String {
         let h = mins / 60
@@ -294,29 +303,41 @@ struct TertiaryBatteryDetailView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(theme.textPrimary)
                 Spacer(minLength: 4)
-                if detail.isLowPowerMode {
-                    Text(L("低电量模式", "Low Power"))
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(theme.accentAmber)
-                        .padding(.horizontal, 6.5)
-                        .padding(.vertical, 2.5)
-                        .background(theme.accentAmber.opacity(0.14))
-                        .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
-                } else {
-                    Text(detail.isPluggedIn ? L("外接供电", "AC Power") : L("电池供电", "On Battery"))
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(detail.isPluggedIn ? theme.accentGreen : theme.accentBlue)
-                        .padding(.horizontal, 6.5)
-                        .padding(.vertical, 2.5)
-                        .background((detail.isPluggedIn ? theme.accentGreen : theme.accentBlue).opacity(0.14))
-                        .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                if let detail {
+                    if detail.isLowPowerMode {
+                        Text(L("低电量模式", "Low Power"))
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(theme.accentAmber)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 2.5)
+                            .background(theme.accentAmber.opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                    } else {
+                        Text(detail.isPluggedIn ? L("外接供电", "AC Power") : L("电池供电", "On Battery"))
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(detail.isPluggedIn ? theme.accentGreen : theme.accentBlue)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 2.5)
+                            .background((detail.isPluggedIn ? theme.accentGreen : theme.accentBlue).opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                    }
                 }
             }
 
-            if detail.isBatteryPresent {
-                batteryBody
+            if let detail {
+                if detail.isBatteryPresent {
+                    batteryBody(detail)
+                } else {
+                    desktopACBody
+                }
             } else {
-                desktopACBody
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(L("正在读取电池与电源信息…", "Reading battery & power status…"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(theme.textMuted)
+                }
+                .padding(.vertical, 12)
             }
 
             Button {
@@ -343,12 +364,20 @@ struct TertiaryBatteryDetailView: View {
             }
             .buttonStyle(.plain)
         }
-        .onAppear { detail = BatteryDetailInspector.capture() }
-        .onReceive(refreshTimer) { _ in detail = BatteryDetailInspector.capture() }
+        .task {
+            while !Task.isCancelled {
+                let captured = await Task.detached(priority: .utility) {
+                    BatteryDetailInspector.capture()
+                }.value
+                guard !Task.isCancelled else { break }
+                detail = captured
+                try? await Task.sleep(for: .seconds(3.0))
+            }
+        }
     }
 
     @ViewBuilder
-    private var batteryBody: some View {
+    private func batteryBody(_ detail: BatteryDetailSnapshot) -> some View {
         let chargeColor: Color = detail.chargePercent <= 20 ? theme.accentRed : (detail.isCharging ? theme.accentGreen : theme.accentBlue)
 
         HStack(spacing: 6) {
@@ -664,10 +693,9 @@ struct TertiaryMemoryVMDetailView: View {
     @ObservedObject var controller: AppController
     let theme: PawTheme
 
-    @State private var detail: MemoryDetailSnapshot = MemoryDetailInspector.capture()
-    private let refreshTimer = Timer.publish(every: 2.0, on: .main, in: .common).autoconnect()
+    @State private var detail: MemoryDetailSnapshot? = nil
 
-    private var pressureBadge: (String, Color) {
+    private func pressureBadge(for detail: MemoryDetailSnapshot) -> (String, Color) {
         switch detail.pressure {
         case .normal: return (L("正常 \(detail.pressurePercent)%", "Normal \(detail.pressurePercent)%"), theme.accentGreen)
         case .warn: return (L("偏高 \(detail.pressurePercent)%", "Warn \(detail.pressurePercent)%"), theme.accentAmber)
@@ -677,7 +705,6 @@ struct TertiaryMemoryVMDetailView: View {
 
     var body: some View {
         let _ = controller.appLanguage
-        let pBadge = pressureBadge
 
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
@@ -685,24 +712,45 @@ struct TertiaryMemoryVMDetailView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(theme.textPrimary)
                 Spacer(minLength: 4)
-                Text(pBadge.0)
-                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(pBadge.1)
-                    .padding(.horizontal, 6.5)
-                    .padding(.vertical, 2.5)
-                    .background(pBadge.1.opacity(0.14))
-                    .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                if let detail {
+                    let pBadge = pressureBadge(for: detail)
+                    Text(pBadge.0)
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(pBadge.1)
+                        .padding(.horizontal, 6.5)
+                        .padding(.vertical, 2.5)
+                        .background(pBadge.1.opacity(0.14))
+                        .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                }
             }
 
-            stackedBreakdownCard
-            swapCard
-            vmActivityCard
+            if let detail {
+                stackedBreakdownCard(detail)
+                swapCard(detail)
+                vmActivityCard(detail)
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(L("正在读取内存分页信息…", "Inspecting virtual memory…"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(theme.textMuted)
+                }
+                .padding(.vertical, 12)
+            }
         }
-        .onAppear { detail = MemoryDetailInspector.capture() }
-        .onReceive(refreshTimer) { _ in detail = MemoryDetailInspector.capture() }
+        .task {
+            while !Task.isCancelled {
+                let captured = await Task.detached(priority: .utility) {
+                    MemoryDetailInspector.capture()
+                }.value
+                guard !Task.isCancelled else { break }
+                detail = captured
+                try? await Task.sleep(for: .seconds(2.5))
+            }
+        }
     }
 
-    private var stackedBreakdownCard: some View {
+    private func stackedBreakdownCard(_ detail: MemoryDetailSnapshot) -> some View {
         let total = max(1.0, Double(detail.totalBytes))
         let appFrac = Double(detail.appBytes) / total
         let wiredFrac = Double(detail.wiredBytes) / total
@@ -747,7 +795,7 @@ struct TertiaryMemoryVMDetailView: View {
         }
     }
 
-    private var swapCard: some View {
+    private func swapCard(_ detail: MemoryDetailSnapshot) -> some View {
         let cap = max(UInt64(1), detail.swapTotalBytes)
         let frac = detail.swapTotalBytes > 0 ? min(1.0, Double(detail.swapUsedBytes) / Double(cap)) : 0
 
@@ -770,7 +818,7 @@ struct TertiaryMemoryVMDetailView: View {
         }
     }
 
-    private var vmActivityCard: some View {
+    private func vmActivityCard(_ detail: MemoryDetailSnapshot) -> some View {
         TertiaryCard(title: L("虚拟内存分页与压缩计数", "VM Paging & Compressor"), theme: theme) {
             VStack(spacing: 3) {
                 countRow(L("读取分页 (Page-in)", "Page-ins"), formatCompactCount(detail.pageIns))

@@ -13,16 +13,16 @@ struct PawInteractiveModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(Color.primary.opacity(isHovered ? hoverOpacity : 0))
-                    .allowsHitTesting(false)
-            )
+            .overlay {
+                if isHovered {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(Color.primary.opacity(hoverOpacity))
+                        .allowsHitTesting(false)
+                }
+            }
             .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .onHover { hovering in
-                withAnimation(.easeOut(duration: 0.12)) {
-                    isHovered = hovering
-                }
+                isHovered = hovering
                 if hovering {
                     NSCursor.pointingHand.set()
                 } else {
@@ -176,7 +176,7 @@ extension Color {
     }
 }
 
-/// Crisp live ECharts-inspired sparkline with soft vertical gradient area fill.
+/// Crisp live ECharts-inspired sparkline with soft vertical gradient area fill (pure CoreGraphics).
 struct MiniSparklineView: View {
     let values: [Double]
     let maxVal: Double
@@ -184,20 +184,27 @@ struct MiniSparklineView: View {
     let theme: PawTheme
 
     var body: some View {
-        Canvas { ctx, size in
-            guard values.count >= 2 else { return }
-            let w = size.width
-            let h = size.height
+        let strokeCG = CoreGraphicsDrawView.cgColor(strokeColor)
+        let topCG = CoreGraphicsDrawView.cgColor(strokeColor, alpha: theme.isDark ? 0.28 : 0.18)
+        let botCG = CoreGraphicsDrawView.cgColor(strokeColor, alpha: 0.01)
+        let lastVal = Int((values.last ?? 0) * 10)
+        let key = "\(theme.isDark ? 1 : 0)|\(values.count)|\(lastVal)|\(Int(maxVal))"
+
+        CoreGraphicsDrawView(redrawKey: key) { cg, rect in
+            guard values.count >= 2, rect.width > 1, rect.height > 1 else { return }
+            let w = rect.width
+            let h = rect.height
             let padY: CGFloat = 4
             let usableH = max(1, h - padY * 2)
+            let denom = max(0.001, maxVal)
 
-            var linePath = Path()
-            var areaPath = Path()
+            let linePath = CGMutablePath()
+            let areaPath = CGMutablePath()
 
             for (idx, val) in values.enumerated() {
                 let x = (CGFloat(idx) / CGFloat(values.count - 1)) * w
-                let clamped = max(0, min(maxVal, val))
-                let y = h - padY - CGFloat(clamped / maxVal) * usableH
+                let clamped = max(0, min(denom, val))
+                let y = h - padY - CGFloat(clamped / denom) * usableH
 
                 if idx == 0 {
                     linePath.move(to: CGPoint(x: x, y: y))
@@ -211,12 +218,22 @@ struct MiniSparklineView: View {
             areaPath.addLine(to: CGPoint(x: w, y: h))
             areaPath.closeSubpath()
 
-            let grad = Gradient(colors: [
-                strokeColor.opacity(theme.isDark ? 0.28 : 0.18),
-                strokeColor.opacity(0.01)
-            ])
-            ctx.fill(areaPath, with: .linearGradient(grad, startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: h)))
-            ctx.stroke(linePath, with: .color(strokeColor), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+            CoreGraphicsDrawView.fillVerticalGradient(
+                in: cg,
+                path: areaPath,
+                topColor: topCG,
+                bottomColor: botCG,
+                topY: 0,
+                bottomY: h
+            )
+            cg.saveGState()
+            cg.addPath(linePath)
+            cg.setStrokeColor(strokeCG)
+            cg.setLineWidth(1.8)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+            cg.strokePath()
+            cg.restoreGState()
         }
         .frame(height: 36)
         .background(theme.rowBg)

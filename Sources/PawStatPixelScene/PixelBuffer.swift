@@ -405,32 +405,39 @@ public final class PixelBuffer: @unchecked Sendable {
         while py <= y1 {
             let dy = Double(py) - cy
             let dy2 = dy * dy
-            var px = x0
-            var idx = rowBase &+ (px &* 4)
-            while px <= x1 {
-                let dx = Double(px) - cx
-                let d2 = dx * dx + dy2
-                if d2 < r2 {
-                    let t = 1.0 - d2 * invR2
-                    let a256 = Int(maxA256 * t * t)
-                    if a256 > 1 {
-                        let sr = (rInt &* a256) >> 8
-                        let sg = (gInt &* a256) >> 8
-                        let sb = (bInt &* a256) >> 8
-                        let dr = Int(dst[idx])
-                        let dg = Int(dst[idx &+ 1])
-                        let db = Int(dst[idx &+ 2])
-                        let nr = dr &+ sr &- ((dr &* sr) >> 8)
-                        let ng = dg &+ sg &- ((dg &* sg) >> 8)
-                        let nb = db &+ sb &- ((db &* sb) >> 8)
-                        dst[idx] = UInt8(nr > 255 ? 255 : nr)
-                        dst[idx &+ 1] = UInt8(ng > 255 ? 255 : ng)
-                        dst[idx &+ 2] = UInt8(nb > 255 ? 255 : nb)
-                        dst[idx &+ 3] = 255
+            let rem = r2 - dy2
+            if rem > 0 {
+                let span = sqrt(rem)
+                let rx0Raw = Int(ceil(cx - span))
+                let rx1Raw = Int(floor(cx + span))
+                let rx0 = rx0Raw > x0 ? rx0Raw : x0
+                let rx1 = rx1Raw < x1 ? rx1Raw : x1
+                if rx0 <= rx1 {
+                    var px = rx0
+                    var idx = rowBase &+ (px &* 4)
+                    while px <= rx1 {
+                        let dx = Double(px) - cx
+                        let t = 1.0 - (dx * dx + dy2) * invR2
+                        let a256 = Int(maxA256 * t * t)
+                        if a256 > 1 {
+                            let sr = (rInt &* a256) >> 8
+                            let sg = (gInt &* a256) >> 8
+                            let sb = (bInt &* a256) >> 8
+                            let dr = Int(dst[idx])
+                            let dg = Int(dst[idx &+ 1])
+                            let db = Int(dst[idx &+ 2])
+                            let nr = dr &+ sr &- ((dr &* sr) >> 8)
+                            let ng = dg &+ sg &- ((dg &* sg) >> 8)
+                            let nb = db &+ sb &- ((db &* sb) >> 8)
+                            dst[idx] = UInt8(nr > 255 ? 255 : nr)
+                            dst[idx &+ 1] = UInt8(ng > 255 ? 255 : ng)
+                            dst[idx &+ 2] = UInt8(nb > 255 ? 255 : nb)
+                            dst[idx &+ 3] = 255
+                        }
+                        px &+= 1
+                        idx &+= 4
                     }
                 }
-                px &+= 1
-                idx &+= 4
             }
             py &+= 1
             rowBase &+= rowStride

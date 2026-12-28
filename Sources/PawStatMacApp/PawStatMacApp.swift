@@ -66,6 +66,7 @@ final class AppController: ObservableObject {
     let ambientSoundEngine = AmbientSoundEngine()
     let floatingPetModel = FloatingPetVisualModel()
     let floatingPetController = FloatingPetWindowController()
+    let notchDrawerController = NotchHoverDrawerController()
     let guardianBannerController = GuardianBannerController()
 
     @Published var customAutomation: CustomAutomationConfig
@@ -133,8 +134,13 @@ final class AppController: ObservableObject {
     }
 
     /// Compact Retina Live Activity pill rendered right beside the pixel pet icon inside the native macOS Menu Bar.
+    /// Suppressed automatically when "Icon Only on Notch Display" is active on a notched screen so macOS's
+    /// native System Live Activities beside the notch are never pushed out by menu bar overflow.
     var activeMenuBarLiveActivityTag: (text: String, accentHex: UInt32)? {
         guard guardianConfig.notchCompanionEnabled else { return nil }
+        if menuBarConfig.notchIconOnlyMode && isPrimaryScreenNotched {
+            return nil
+        }
         if pomodoro.isFocusingActive {
             return (L("专注 \(pomodoro.formattedRemaining)", "Focus \(pomodoro.formattedRemaining)"), 0xF59E0B)
         }
@@ -151,6 +157,16 @@ final class AppController: ObservableObject {
             return ("♪ \(guardianConfig.ambientSound.displayName)", 0x10B981)
         }
         return nil
+    }
+
+    /// Effective compact pill rendered beside the pet icon in the menu bar.
+    /// In Smart Adaptive mode, stays silent (22pt icon + 2px micro status bar) during normal load
+    /// and auto-expands ONLY on thermal/CPU/memory/battery/final-minute alerts.
+    var effectiveMenuBarLiveTag: (text: String, accentHex: UInt32)? {
+        if menuBarConfig.smartAdaptiveMode {
+            return MenuBarStripRenderer.smartAdaptiveAlertTag(snapshot: snapshot, pomodoro: pomodoro)
+        }
+        return activeMenuBarLiveActivityTag
     }
 
     @Published var fanControlState: FanControlState {
@@ -190,8 +206,24 @@ final class AppController: ObservableObject {
     @Published var menuBarConfig = MenuBarDisplayConfig() {
         didSet {
             UserDefaults.standard.set(menuBarConfig.inkMode.rawValue, forKey: Self.menuBarInkPrefKey)
+            UserDefaults.standard.set(menuBarConfig.iconOnlyMode, forKey: Self.menuBarIconOnlyPrefKey)
+            UserDefaults.standard.set(menuBarConfig.notchIconOnlyMode, forKey: Self.menuBarNotchIconOnlyPrefKey)
+            UserDefaults.standard.set(menuBarConfig.smartAdaptiveMode, forKey: Self.menuBarSmartAdaptivePrefKey)
+            UserDefaults.standard.set(menuBarConfig.activeMenuBarItems.map(\.rawValue), forKey: Self.menuBarItemsPrefKey)
+            UserDefaults.standard.set(menuBarConfig.worldClockTimeZoneId, forKey: Self.worldClockTzPrefKey)
+            UserDefaults.standard.set(menuBarConfig.worldClockLabel, forKey: Self.worldClockLabelPrefKey)
+            UserDefaults.standard.set(menuBarConfig.worldClockUse24Hour, forKey: Self.worldClock24hPrefKey)
             refreshMenuBarStrip()
         }
+    }
+    @Published private(set) var isPrimaryScreenNotched: Bool = MenuBarStripRenderer.detectIsActiveScreenNotched()
+
+    /// True when the menu bar should currently collapse to the single rounded pet icon
+    /// (globally enabled, Smart Adaptive mode, or auto-triggered on a notched primary display while leaving external displays full).
+    var isEffectiveMenuBarIconOnly: Bool {
+        menuBarConfig.iconOnlyMode
+            || menuBarConfig.smartAdaptiveMode
+            || (menuBarConfig.notchIconOnlyMode && isPrimaryScreenNotched)
     }
     private static let quickActionsPrefKey = "app.pawstat.quickActionApps.v1"
 
@@ -273,6 +305,9 @@ final class AppController: ObservableObject {
     private var pollingTask: Task<Void, Never>?
     private var terminateObserver: NSObjectProtocol?
     private var themeChangeObserver: NSObjectProtocol?
+    private var screenChangeObserver: NSObjectProtocol?
+    private var activeSpaceObserver: NSObjectProtocol?
+    private var activeAppObserver: NSObjectProtocol?
     private var lastIconGenome: PetGenome?
     private var lastIconActivityState: PetActivityState?
     private var lastIconOnlyStripKey: String = ""
@@ -283,6 +318,7 @@ final class AppController: ObservableObject {
     private var vinylAutoLinked: Bool = false
     private var isMainWindowVisible: Bool = true
     private var isPopoverVisibleState: Bool = false
+    private var isNotchDrawerVisibleState: Bool = false
     private var mainWindowSelectedTab: MainWindowTab = .room
     private var lastReportedForegroundActive: Bool? = nil
     private var lastReportedDetailedMonitorVisible: Bool? = nil
@@ -292,6 +328,13 @@ final class AppController: ObservableObject {
 
     private static let themePrefKey = "app.pawstat.themePref"
     private static let menuBarInkPrefKey = "app.pawstat.menuBarInkMode"
+    private static let menuBarIconOnlyPrefKey = "app.pawstat.menuBarIconOnlyMode"
+    private static let menuBarNotchIconOnlyPrefKey = "app.pawstat.menuBarNotchIconOnlyMode"
+    private static let menuBarSmartAdaptivePrefKey = "app.pawstat.menuBarSmartAdaptiveMode"
+    private static let menuBarItemsPrefKey = "app.pawstat.menuBarItems.v1"
+    private static let worldClockTzPrefKey = "app.pawstat.worldClockTz"
+    private static let worldClockLabelPrefKey = "app.pawstat.worldClockLabel"
+    private static let worldClock24hPrefKey = "app.pawstat.worldClock24h"
     private static let refreshIntervalPrefKey = "app.pawstat.refreshIntervalSeconds"
 
     private static func readSystemIsDark() -> Bool {
@@ -355,6 +398,30 @@ final class AppController: ObservableObject {
            let savedInk = MenuBarInkMode(rawValue: savedInkRaw) {
             self.menuBarConfig.inkMode = savedInk
         }
+        if UserDefaults.standard.object(forKey: Self.menuBarIconOnlyPrefKey) != nil {
+            self.menuBarConfig.iconOnlyMode = UserDefaults.standard.bool(forKey: Self.menuBarIconOnlyPrefKey)
+        }
+        if UserDefaults.standard.object(forKey: Self.menuBarNotchIconOnlyPrefKey) != nil {
+            self.menuBarConfig.notchIconOnlyMode = UserDefaults.standard.bool(forKey: Self.menuBarNotchIconOnlyPrefKey)
+        }
+        if UserDefaults.standard.object(forKey: Self.menuBarSmartAdaptivePrefKey) != nil {
+            self.menuBarConfig.smartAdaptiveMode = UserDefaults.standard.bool(forKey: Self.menuBarSmartAdaptivePrefKey)
+        }
+        if let savedRawItems = UserDefaults.standard.stringArray(forKey: Self.menuBarItemsPrefKey) {
+            let parsed = savedRawItems.compactMap { MenuBarItemKind(rawValue: $0) }
+            if !parsed.isEmpty {
+                self.menuBarConfig.activeMenuBarItems = parsed
+            }
+        }
+        if let savedTz = UserDefaults.standard.string(forKey: Self.worldClockTzPrefKey), !savedTz.isEmpty {
+            self.menuBarConfig.worldClockTimeZoneId = savedTz
+        }
+        if let savedClockLabel = UserDefaults.standard.string(forKey: Self.worldClockLabelPrefKey), !savedClockLabel.isEmpty {
+            self.menuBarConfig.worldClockLabel = savedClockLabel
+        }
+        if UserDefaults.standard.object(forKey: Self.worldClock24hPrefKey) != nil {
+            self.menuBarConfig.worldClockUse24Hour = UserDefaults.standard.bool(forKey: Self.worldClock24hPrefKey)
+        }
         let savedInterval = UserDefaults.standard.integer(forKey: Self.refreshIntervalPrefKey)
         if savedInterval == 1 || savedInterval == 2 || savedInterval == 5 {
             self.refreshIntervalSeconds = savedInterval
@@ -376,6 +443,7 @@ final class AppController: ObservableObject {
         }
         if !ProcessInfo.processInfo.arguments.contains("--verify-room-ui") {
             floatingPetController.sync(with: self)
+            notchDrawerController.sync(with: self)
             if guardianConfig.ambientSound != .off {
                 ambientSoundEngine.setSound(guardianConfig.ambientSound, volume: guardianConfig.ambientVolume)
             }
@@ -398,6 +466,7 @@ final class AppController: ObservableObject {
                 if let self {
                     self.ambientSoundEngine.stopImmediately()
                     self.floatingPetController.close()
+                    self.notchDrawerController.closeCompletely()
                     self.guardianBannerController.close()
                     lifeStore.save(self.petLife)
                     gStore.save(self.genome)
@@ -416,6 +485,40 @@ final class AppController: ObservableObject {
                 MenuBarStripRenderer.invalidateDarkStatusBarCache()
                 self.systemIsDark = Self.readSystemIsDark()
                 self.refreshMenuBarStrip()
+            }
+        }
+
+        screenChangeObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.syncActiveScreenNotchState()
+                MenuBarStripRenderer.invalidateDarkStatusBarCache()
+                self.notchDrawerController.repositionPanelsForCurrentScreen()
+                self.refreshMenuBarStrip()
+            }
+        }
+
+        activeSpaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.syncActiveScreenNotchState()
+            }
+        }
+
+        activeAppObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.syncActiveScreenNotchState()
             }
         }
     }
@@ -680,10 +783,26 @@ final class AppController: ObservableObject {
         }
     }
 
+    func syncActiveScreenNotchState() {
+        let notched = MenuBarStripRenderer.detectIsActiveScreenNotched()
+        if isPrimaryScreenNotched != notched {
+            isPrimaryScreenNotched = notched
+            refreshMenuBarStrip()
+        }
+    }
+
     func refreshMenuBarStrip() {
-        let liveTag = activeMenuBarLiveActivityTag
+        if menuBarConfig.notchIconOnlyMode {
+            let notched = MenuBarStripRenderer.detectIsActiveScreenNotched()
+            if isPrimaryScreenNotched != notched {
+                isPrimaryScreenNotched = notched
+            }
+        }
+        let liveTag = effectiveMenuBarLiveTag
         let isDarkBar = resolvedMenuBarUseLightInk
-        if menuBarConfig.iconOnlyMode && liveTag == nil {
+        let effectiveIconOnly = isEffectiveMenuBarIconOnly
+        let showMicroBar = menuBarConfig.smartAdaptiveMode
+        if effectiveIconOnly && liveTag == nil && !showMicroBar {
             let key = "\(isDarkBar)-\(lastIconActivityState?.rawValue ?? "")-\(genome.petId)-\(genome.name)"
             if key == lastIconOnlyStripKey, menuBarModel.stripImage != nil {
                 return
@@ -692,23 +811,33 @@ final class AppController: ObservableObject {
         } else {
             lastIconOnlyStripKey = ""
         }
-        self.menuBarModel.stripImage = MenuBarStripRenderer.renderStrip(
+        let rendered = MenuBarStripRenderer.renderStrip(
             snapshot: snapshot,
             petBadgeCG: cachedRoundedBadgeCG,
             config: menuBarConfig,
             isDarkBar: isDarkBar,
-            liveActivityTag: liveTag
+            liveActivityTag: liveTag,
+            effectiveIconOnly: effectiveIconOnly,
+            showMicroStatusBar: showMicroBar
         )
+        if self.menuBarModel.stripImage !== rendered {
+            self.menuBarModel.stripImage = rendered
+        }
     }
 
     func renderPreviewStrip(isDarkBar: Bool) -> NSImage {
-        MenuBarStripRenderer.renderStrip(
+        if isDarkBar == resolvedMenuBarUseLightInk, let live = menuBarModel.stripImage {
+            return live
+        }
+        return MenuBarStripRenderer.renderStrip(
             snapshot: snapshot,
             petBadgeCG: cachedRoundedBadgeCG,
             config: menuBarConfig,
             isDarkBar: isDarkBar,
-            liveActivityTag: activeMenuBarLiveActivityTag,
-            useCache: false
+            liveActivityTag: effectiveMenuBarLiveTag,
+            useCache: true,
+            effectiveIconOnly: isEffectiveMenuBarIconOnly,
+            showMicroStatusBar: menuBarConfig.smartAdaptiveMode
         )
     }
 
@@ -730,8 +859,14 @@ final class AppController: ObservableObject {
         syncEngineForegroundState()
     }
 
+    func setNotchDrawerVisible(_ visible: Bool) {
+        guard isNotchDrawerVisibleState != visible else { return }
+        isNotchDrawerVisibleState = visible
+        syncEngineForegroundState()
+    }
+
     private func syncEngineForegroundState() {
-        let active = isMainWindowVisible || isPopoverVisibleState
+        let active = isMainWindowVisible || isPopoverVisibleState || isNotchDrawerVisibleState
         let detailed = isPopoverVisibleState || (isMainWindowVisible && mainWindowSelectedTab == .hardware)
         let activeChanged = (lastReportedForegroundActive != active)
         let detailedChanged = (lastReportedDetailedMonitorVisible != detailed)
@@ -1620,7 +1755,16 @@ final class AppController: ObservableObject {
                     _ = SharedWidgetSnapshotBridge.save(widgetSnap)
                 }
 
-                try? await Task.sleep(for: .seconds(interval))
+                let anyUIVisible = self.isMainWindowVisible
+                    || self.isPopoverVisibleState
+                    || self.isNotchDrawerVisibleState
+                let effectiveSleepSeconds: Int = {
+                    if !anyUIVisible && self.isEffectiveMenuBarIconOnly && !self.pomodoro.isRunning {
+                        return max(interval, 4)
+                    }
+                    return interval
+                }()
+                try? await Task.sleep(for: .seconds(effectiveSleepSeconds))
             }
         }
     }
@@ -1651,6 +1795,11 @@ final class AppController: ObservableObject {
     func setNotchCompanionEnabled(_ enabled: Bool) {
         updateGuardianConfig { $0.notchCompanionEnabled = enabled }
         refreshMenuBarStrip()
+    }
+
+    func setNotchDrawerEnabled(_ enabled: Bool) {
+        updateGuardianConfig { $0.notchDrawerEnabled = enabled }
+        notchDrawerController.sync(with: self)
     }
 
     func setAmbientSound(_ kind: AmbientSoundKind) {
@@ -1712,6 +1861,8 @@ final class AppController: ObservableObject {
             if mainWin.isMiniaturized {
                 mainWin.deminiaturize(nil)
             }
+            NotificationCenter.default.post(name: .pawStatMainWindowVisibilityForced, object: true)
+            setMainWindowVisible(true)
             mainWin.makeKeyAndOrderFront(nil)
             if wasAccessory {
                 DispatchQueue.main.async {
@@ -2631,6 +2782,8 @@ final class PawStatAppDelegate: NSObject, NSApplicationDelegate {
         for win in NSApp.windows where isStandardMainWindow(win) {
             win.orderOut(nil)
         }
+        NotificationCenter.default.post(name: .pawStatMainWindowVisibilityForced, object: false)
+        sharedController?.setMainWindowVisible(false)
         NSApp.setActivationPolicy(.accessory)
     }
 

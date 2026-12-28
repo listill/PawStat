@@ -85,6 +85,57 @@ enum ShopPixelAssetCache {
     private static var guardianIconCache: [String: NSImage] = [:]
     private static var awningCached: NSImage?
     private static var fishCoinCached: NSImage?
+    private static var dutyBadgeCache: [String: NSImage] = [:]
+    private static var roundedBadgeCache: [String: NSImage] = [:]
+    private static var studioStageCache: [String: NSImage] = [:]
+
+    private static func genomeFingerprint(_ genome: PetGenome) -> String {
+        let p = genome.palette
+        let m = genome.markings
+        let a = genome.accessories
+        return "\(genome.petId)|\(genome.species.rawValue)|\(genome.bodyType.rawValue)|\(genome.eyeStyle.rawValue)|\(genome.earStyle.rawValue)|\(p.primaryFur)|\(p.secondaryFur)|\(p.bellyFur)|\(p.earInner)|\(p.eyes)|\(p.secondaryEye)|\(p.nose)|\(p.collar)|\(m.whitePaws ? 1 : 0)\(m.whiteTailTip ? 1 : 0)\(m.foreheadM ? 1 : 0)\(m.eyePatch.rawValue)\(m.blush ? 1 : 0)\(m.whiskers ? 1 : 0)\(m.whiteScarf ? 1 : 0)\(m.backStripes ? 1 : 0)|\(a.collarBell ? 1 : 0)\(a.cyberVisorColor)\(a.headwear.rawValue)\(a.eyewear.rawValue)\(a.neckwear.rawValue)\(a.handProp.rawValue)"
+    }
+
+    static func dutyBadgeImage(genome: PetGenome, state: PetActivityState, displaySize: CGFloat) -> NSImage? {
+        let key = "\(genomeFingerprint(genome))|\(state.rawValue)|\(Int(displaySize))"
+        if let hit = dutyBadgeCache[key] { return hit }
+        if dutyBadgeCache.count > 24 { dutyBadgeCache.removeAll(keepingCapacity: true) }
+        guard let cg = DutyBadgeRenderer.renderCGImage(genome: genome, state: state) else { return nil }
+        let img = NSImage(cgImage: cg, size: NSSize(width: displaySize, height: displaySize))
+        dutyBadgeCache[key] = img
+        return img
+    }
+
+    static func roundedDutyBadgeImage(
+        genome: PetGenome,
+        state: PetActivityState,
+        pixelSize: Int,
+        cornerRadiusRatio: Double,
+        displaySize: CGFloat
+    ) -> NSImage? {
+        let key = "\(genomeFingerprint(genome))|\(state.rawValue)|\(pixelSize)|\(Int(cornerRadiusRatio * 100))|\(Int(displaySize))"
+        if let hit = roundedBadgeCache[key] { return hit }
+        if roundedBadgeCache.count > 36 { roundedBadgeCache.removeAll(keepingCapacity: true) }
+        guard let cg = DutyBadgeRenderer.renderRoundedCGImage(
+            genome: genome,
+            state: state,
+            pixelSize: pixelSize,
+            cornerRadiusRatio: cornerRadiusRatio
+        ) else { return nil }
+        let img = NSImage(cgImage: cg, size: NSSize(width: displaySize, height: displaySize))
+        roundedBadgeCache[key] = img
+        return img
+    }
+
+    static func studioStageImage(genome: PetGenome, state: PetActivityState) -> NSImage? {
+        let key = "\(genomeFingerprint(genome))|\(state.rawValue)"
+        if let hit = studioStageCache[key] { return hit }
+        if studioStageCache.count > 16 { studioStageCache.removeAll(keepingCapacity: true) }
+        guard let cg = ShopPixelRenderer.renderStudioStageCGImage(genome: genome, state: state) else { return nil }
+        let img = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        studioStageCache[key] = img
+        return img
+    }
 
     static func navIconImage(for id: String) -> NSImage? {
         if let hit = navIconCache[id] { return hit }
@@ -397,8 +448,8 @@ struct PetCareerHubView: View {
                                 .fill(theme.isDark ? Color(hex: 0x120B07) : Color(hex: 0x4E2F19))
                                 .offset(y: 2.5)
                         )
-                    if let cg = DutyBadgeRenderer.renderCGImage(genome: controller.genome, state: controller.snapshot.petActivityState) {
-                        Image(nsImage: NSImage(cgImage: cg, size: NSSize(width: 82, height: 82)))
+                    if let img = ShopPixelAssetCache.dutyBadgeImage(genome: controller.genome, state: controller.snapshot.petActivityState, displaySize: 82) {
+                        Image(nsImage: img)
                             .interpolation(.none)
                             .resizable()
                             .frame(width: 82, height: 82)
@@ -679,8 +730,8 @@ struct PetCareerHubView: View {
                         // Center: Live Pet Shopkeeper + Dynamic Speech Bubble
                         HStack(spacing: 10) {
                             ZStack(alignment: .bottom) {
-                                if let cg = DutyBadgeRenderer.renderRoundedCGImage(genome: controller.genome, state: .idle, pixelSize: 96, cornerRadiusRatio: 0.20) {
-                                    Image(nsImage: NSImage(cgImage: cg, size: NSSize(width: 48, height: 48)))
+                                if let img = ShopPixelAssetCache.roundedDutyBadgeImage(genome: controller.genome, state: .idle, pixelSize: 96, cornerRadiusRatio: 0.20, displaySize: 48) {
+                                    Image(nsImage: img)
                                         .interpolation(.none)
                                         .resizable()
                                         .frame(width: 48, height: 48)

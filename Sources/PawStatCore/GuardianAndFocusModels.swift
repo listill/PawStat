@@ -199,6 +199,7 @@ public struct GuardianConfig: Codable, Equatable, Sendable {
     public var floatingPetMode: FloatingPetMode
     public var floatingPetSnapToEdge: Bool
     public var notchCompanionEnabled: Bool
+    public var notchDrawerEnabled: Bool
     public var ambientSound: AmbientSoundKind
     public var ambientVolume: Double
     public var pomodoroFocusMinutes: Int
@@ -227,6 +228,7 @@ public struct GuardianConfig: Codable, Equatable, Sendable {
         floatingPetMode: FloatingPetMode = .miniPet,
         floatingPetSnapToEdge: Bool = true,
         notchCompanionEnabled: Bool = false,
+        notchDrawerEnabled: Bool = false,
         ambientSound: AmbientSoundKind = .off,
         ambientVolume: Double = 0.45,
         pomodoroFocusMinutes: Int = 25,
@@ -252,6 +254,7 @@ public struct GuardianConfig: Codable, Equatable, Sendable {
         self.floatingPetMode = floatingPetMode
         self.floatingPetSnapToEdge = floatingPetSnapToEdge
         self.notchCompanionEnabled = notchCompanionEnabled
+        self.notchDrawerEnabled = notchDrawerEnabled
         self.ambientSound = ambientSound
         self.ambientVolume = min(1.0, max(0.0, ambientVolume))
         self.pomodoroFocusMinutes = min(120, max(1, pomodoroFocusMinutes))
@@ -267,7 +270,7 @@ public struct GuardianConfig: Codable, Equatable, Sendable {
         case longTaskEnabled, longTaskBusyCpuThreshold, longTaskMinBusySeconds, longTaskIdleSettleSeconds
         case cooldownSeconds
         case floatingPetEnabled, floatingPetMode, floatingPetSnapToEdge
-        case notchCompanionEnabled
+        case notchCompanionEnabled, notchDrawerEnabled
         case ambientSound, ambientVolume
         case pomodoroFocusMinutes, pomodoroBreakMinutes
     }
@@ -295,6 +298,7 @@ public struct GuardianConfig: Codable, Equatable, Sendable {
             floatingPetMode: try c.decodeIfPresent(FloatingPetMode.self, forKey: .floatingPetMode) ?? .miniPet,
             floatingPetSnapToEdge: try c.decodeIfPresent(Bool.self, forKey: .floatingPetSnapToEdge) ?? true,
             notchCompanionEnabled: try c.decodeIfPresent(Bool.self, forKey: .notchCompanionEnabled) ?? false,
+            notchDrawerEnabled: try c.decodeIfPresent(Bool.self, forKey: .notchDrawerEnabled) ?? false,
             ambientSound: try c.decodeIfPresent(AmbientSoundKind.self, forKey: .ambientSound) ?? .off,
             ambientVolume: try c.decodeIfPresent(Double.self, forKey: .ambientVolume) ?? 0.45,
             pomodoroFocusMinutes: try c.decodeIfPresent(Int.self, forKey: .pomodoroFocusMinutes) ?? 25,

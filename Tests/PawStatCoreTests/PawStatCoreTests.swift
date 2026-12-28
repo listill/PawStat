@@ -2571,5 +2571,98 @@ final class PawStatCoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(mem.pressurePercent, 1)
         XCTAssertLessThanOrEqual(mem.pressurePercent, 100)
     }
+
+    func testAppleSiliconMultiTierCoreTopologyAndLabels() throws {
+        // 1. M1-M4 dual-tier: 4 E-cores + 10 P-cores
+        var m4Dt: [Int: String] = [:]
+        for i in 0..<4 { m4Dt[i] = "E" }
+        for i in 4..<14 { m4Dt[i] = "P" }
+        let m4Tiers = CPUCollector.resolveCoreTiers(
+            deviceTreeClusters: m4Dt,
+            perfLevels: [
+                .init(name: "Performance", logicalCount: 10),
+                .init(name: "Efficiency", logicalCount: 4)
+            ],
+            totalCores: 14
+        )
+        XCTAssertEqual(m4Tiers.count, 14)
+        XCTAssertEqual(Array(m4Tiers.prefix(4)), Array(repeating: .efficiency, count: 4))
+        XCTAssertEqual(Array(m4Tiers.dropFirst(4)), Array(repeating: .performance, count: 10))
+
+        // 2. M5 Pro/Max / M6 dual-tier (Super + Performance, NO E-cores), even if DeviceTree uses P/M or S/P
+        var m6DualDt: [Int: String] = [:]
+        for i in 0..<6 { m6DualDt[i] = "P" }  // top cluster labeled "P" in DT
+        for i in 6..<18 { m6DualDt[i] = "M" } // mid cluster labeled "M" in DT
+        let m6DualTiers = CPUCollector.resolveCoreTiers(
+            deviceTreeClusters: m6DualDt,
+            perfLevels: [
+                .init(name: "Super", logicalCount: 6),
+                .init(name: "Performance", logicalCount: 12)
+            ],
+            totalCores: 18
+        )
+        XCTAssertEqual(m6DualTiers.count, 18)
+        XCTAssertEqual(Array(m6DualTiers.prefix(6)), Array(repeating: .superCore, count: 6))
+        XCTAssertEqual(Array(m6DualTiers.dropFirst(6)), Array(repeating: .performance, count: 12))
+        XCTAssertFalse(m6DualTiers.contains(.efficiency))
+
+        let m6DualCpu = CPUMetrics(
+            totalPercent: 28.0,
+            sCorePercent: 42.0,
+            pCorePercent: 21.0,
+            eCorePercent: 21.0,
+            userPercent: 20.0,
+            systemPercent: 8.0,
+            perCorePercent: Array(repeating: 25.0, count: 18),
+            perCoreTiers: m6DualTiers
+        )
+        let dualLabels = m6DualCpu.resolvedCoreLabels(forCoreCount: 18)
+        XCTAssertEqual(dualLabels.first, "S0")
+        XCTAssertEqual(dualLabels[5], "S5")
+        XCTAssertEqual(dualLabels[6], "P0")
+        XCTAssertEqual(dualLabels[17], "P11")
+        XCTAssertEqual(m6DualCpu.tierSummaries.map(\.tier), [.superCore, .performance])
+
+        // 3. M6 three-tier (4 Efficiency + 6 Performance + 6 Super)
+        var m6TriDt: [Int: String] = [:]
+        for i in 0..<4 { m6TriDt[i] = "E" }
+        for i in 4..<10 { m6TriDt[i] = "P" }
+        for i in 10..<16 { m6TriDt[i] = "S" }
+        let m6TriTiers = CPUCollector.resolveCoreTiers(
+            deviceTreeClusters: m6TriDt,
+            perfLevels: [
+                .init(name: "Super", logicalCount: 6),
+                .init(name: "Performance", logicalCount: 6),
+                .init(name: "Efficiency", logicalCount: 4)
+            ],
+            totalCores: 16
+        )
+        XCTAssertEqual(m6TriTiers.count, 16)
+        XCTAssertEqual(Array(m6TriTiers[0..<4]), Array(repeating: .efficiency, count: 4))
+        XCTAssertEqual(Array(m6TriTiers[4..<10]), Array(repeating: .performance, count: 6))
+        XCTAssertEqual(Array(m6TriTiers[10..<16]), Array(repeating: .superCore, count: 6))
+
+        // 4. Fallback when DeviceTree is unavailable (sandbox/VM) preserves Super / Performance / Efficiency counts
+        let fallbackTiers = CPUCollector.resolveCoreTiers(
+            deviceTreeClusters: [:],
+            perfLevels: [
+                .init(name: "Super", logicalCount: 6),
+                .init(name: "Performance", logicalCount: 10)
+            ],
+            totalCores: 16
+        )
+        XCTAssertEqual(fallbackTiers.filter { $0 == .superCore }.count, 6)
+        XCTAssertEqual(fallbackTiers.filter { $0 == .performance }.count, 10)
+        XCTAssertEqual(fallbackTiers.filter { $0 == .efficiency }.count, 0)
+
+        // 5. Legacy JSON backward-compatibility decode (without sCorePercent / perCoreTiers)
+        let legacyJSON = """
+        {"totalPercent":15,"pCorePercent":18,"eCorePercent":10,"userPercent":11,"systemPercent":4,"idlePercent":85,"perCorePercent":[10,10,18,18],"loadAverage1m":1.2,"loadAverage5m":1.1,"loadAverage15m":1.0}
+        """
+        let decoded = try JSONDecoder().decode(CPUMetrics.self, from: Data(legacyJSON.utf8))
+        XCTAssertNil(decoded.sCorePercent)
+        XCTAssertTrue(decoded.perCoreTiers.isEmpty)
+        XCTAssertEqual(decoded.resolvedCoreLabels(forCoreCount: 4), ["E0", "E1", "P0", "P1"])
+    }
     #endif
 }

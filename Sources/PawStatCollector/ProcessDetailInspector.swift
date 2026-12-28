@@ -90,7 +90,9 @@ public enum ProcessDetailInspector {
         label: String,
         primaryPid: Int32,
         isGrouped: Bool,
-        liveProcesses: [ProcessMetrics]
+        liveProcesses: [ProcessMetrics],
+        knownMemberPids: [Int32] = [],
+        scanAllSystemPids: Bool = true
     ) -> ProcessInspectionSnapshot {
         let normalizedTarget = ProcessMetrics.normalizedGroupLabel(for: label).lowercased()
         let liveByPid: [Int32: ProcessMetrics] = Dictionary(uniqueKeysWithValues: liveProcesses.map { ($0.pid, $0) })
@@ -98,6 +100,9 @@ public enum ProcessDetailInspector {
         var candidatePids: Set<Int32> = []
         if primaryPid > 0 {
             candidatePids.insert(primaryPid)
+        }
+        for pid in knownMemberPids where pid > 1 {
+            candidatePids.insert(pid)
         }
 
         if isGrouped {
@@ -108,22 +113,25 @@ public enum ProcessDetailInspector {
                     candidatePids.insert(proc.pid)
                 }
             }
-            // Also scan all live PIDs once on-demand so small helper PIDs beyond top-60 appear cleanly
-            let allPids = listAllPids()
-            for pid in allPids where pid > 1 && !candidatePids.contains(pid) {
-                if let path = readProcessPath(pid: pid) {
-                    if let appName = extractAppBundleName(fromPath: path),
-                       ProcessMetrics.normalizedGroupLabel(for: appName).lowercased() == normalizedTarget {
+            // Scan all live PIDs only on initial open (or explicit full refresh) so small
+            // helper PIDs beyond top-60 appear without repeating 600+ proc_pidpath syscalls every tick.
+            if scanAllSystemPids {
+                let allPids = listAllPids()
+                for pid in allPids where pid > 1 && !candidatePids.contains(pid) {
+                    if let path = readProcessPath(pid: pid) {
+                        if let appName = extractAppBundleName(fromPath: path),
+                           ProcessMetrics.normalizedGroupLabel(for: appName).lowercased() == normalizedTarget {
+                            candidatePids.insert(pid)
+                            continue
+                        }
+                        let base = (path as NSString).lastPathComponent
+                        if ProcessMetrics.normalizedGroupLabel(for: base).lowercased() == normalizedTarget {
+                            candidatePids.insert(pid)
+                        }
+                    } else if let name = readProcessName(pid: pid),
+                              ProcessMetrics.normalizedGroupLabel(for: name).lowercased() == normalizedTarget {
                         candidatePids.insert(pid)
-                        continue
                     }
-                    let base = (path as NSString).lastPathComponent
-                    if ProcessMetrics.normalizedGroupLabel(for: base).lowercased() == normalizedTarget {
-                        candidatePids.insert(pid)
-                    }
-                } else if let name = readProcessName(pid: pid),
-                          ProcessMetrics.normalizedGroupLabel(for: name).lowercased() == normalizedTarget {
-                    candidatePids.insert(pid)
                 }
             }
         }
