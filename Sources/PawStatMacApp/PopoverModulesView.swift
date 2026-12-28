@@ -1880,7 +1880,7 @@ final class HoverDetailPanelState: ObservableObject {
     @Published var module: PopoverModuleKind? = nil
     @Published var isHoveringPanel: Bool = false
     @Published var isHoveringTertiary: Bool = false
-    @Published var activeTertiaryMetric: TertiaryChartMetric? = nil
+    @Published var activeTertiaryContent: TertiaryPanelContent? = nil
 }
 
 private struct HoverInspectorMetrics: Equatable {
@@ -2016,171 +2016,8 @@ struct AlwaysActiveScrubOverlay: NSViewRepresentable {
     }
 }
 
-/// Borderless non-activating NSPanel that preserves its exact requested screen frame
-/// so Level-2 and Level-3 panels stay pixel-aligned with the Level-1 MenuBarExtra top edge.
-private final class FloatingHoverNSPanel: NSPanel {
-    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
-        frameRect
-    }
-}
-
-/// Level-3 standalone floating expanded History Chart Panel positioned to the left of the Level-2 inspector.
-@MainActor
-final class TertiaryChartPanelController {
-    static let panelWidth: CGFloat = 396
-    static let panelHeight: CGFloat = 236
-
-    private var panel: NSPanel?
-    private var hostingView: NSHostingView<TertiaryHistoryChartPanelView>?
-    private var currentMetric: TertiaryChartMetric?
-    private var hideTask: Task<Void, Never>?
-    private var isHoveringPanel: Bool = false
-
-    func show(
-        metric: TertiaryChartMetric,
-        anchorPanel: NSWindow?,
-        controller: AppController,
-        onHoverChange: @escaping (Bool) -> Void
-    ) {
-        hideTask?.cancel()
-        let metricChanged = (currentMetric != metric)
-        currentMetric = metric
-
-        let panel = ensurePanel()
-        let targetAppearanceName: NSAppearance.Name = controller.effectiveIsDark ? .darkAqua : .aqua
-        if panel.appearance?.name != targetAppearanceName {
-            panel.appearance = NSAppearance(named: targetAppearanceName)
-        }
-
-        if hostingView == nil || metricChanged {
-            let rootView = TertiaryHistoryChartPanelView(
-                metric: metric,
-                controller: controller,
-                onHoverChange: { [weak self] hovering in
-                    guard let self else { return }
-                    self.isHoveringPanel = hovering
-                    onHoverChange(hovering)
-                    if hovering {
-                        self.cancelScheduledHide()
-                    } else {
-                        self.scheduleHide(onHidden: { onHoverChange(false) })
-                    }
-                }
-            )
-            let container = NSView(frame: NSRect(x: 0, y: 0, width: Self.panelWidth, height: Self.panelHeight))
-            container.autoresizingMask = [.width, .height]
-            let hosting = NSHostingView(rootView: rootView)
-            hosting.sizingOptions = []
-            hosting.translatesAutoresizingMaskIntoConstraints = false
-            container.addSubview(hosting)
-            NSLayoutConstraint.activate([
-                hosting.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                hosting.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                hosting.topAnchor.constraint(equalTo: container.topAnchor),
-                hosting.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            ])
-            panel.contentView = container
-            self.hostingView = hosting
-        }
-
-        applyFrame(to: panel, anchorPanel: anchorPanel)
-        panel.orderFrontRegardless()
-    }
-
-    func alignToAnchor(_ anchorPanel: NSWindow?) {
-        guard let panel, panel.isVisible else { return }
-        applyFrame(to: panel, anchorPanel: anchorPanel)
-    }
-
-    func scheduleHide(onHidden: (() -> Void)? = nil) {
-        hideTask?.cancel()
-        hideTask = Task {
-            try? await Task.sleep(for: .milliseconds(260))
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                if NSEvent.pressedMouseButtons != 0 {
-                    self.scheduleHide(onHidden: onHidden)
-                    return
-                }
-                if !self.isHoveringPanel {
-                    self.hideImmediate()
-                    onHidden?()
-                }
-            }
-        }
-    }
-
-    func cancelScheduledHide() {
-        hideTask?.cancel()
-    }
-
-    func hideImmediate() {
-        hideTask?.cancel()
-        isHoveringPanel = false
-        currentMetric = nil
-        panel?.orderOut(nil)
-        panel?.contentView = nil
-        hostingView = nil
-    }
-
-    private func applyFrame(to panel: NSPanel, anchorPanel: NSWindow?) {
-        let width = Self.panelWidth
-        let height = Self.panelHeight
-
-        if let anchor = anchorPanel, anchor.isVisible {
-            let anchorFrame = anchor.frame
-            let screenFrame = (anchor.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-
-            var x = anchorFrame.minX - width - 8
-            if x < screenFrame.minX + 6 {
-                // Not enough room to the left of Level-2: fall back to right edge if free, else clamp inside left edge
-                x = max(screenFrame.minX + 6, anchorFrame.minX - width + 40)
-            }
-            // Align Level-3 top edge pixel-for-pixel with Level-2 panel top edge
-            let targetTop = round(anchorFrame.maxY)
-            var y = targetTop - height
-            if y < screenFrame.minY + 8 {
-                y = screenFrame.minY + 8
-            }
-            panel.setFrame(NSRect(x: round(x), y: round(y), width: width, height: height), display: true)
-            panel.level = NSWindow.Level(rawValue: max(anchor.level.rawValue + 1, NSWindow.Level.popUpMenu.rawValue + 2))
-        } else {
-            let mouse = NSEvent.mouseLocation
-            let screenFrame = (NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main)?.visibleFrame
-                ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-            let x = max(screenFrame.minX + 8, min(screenFrame.maxX - width - 8, mouse.x - width - 20))
-            let y = max(screenFrame.minY + 8, min(screenFrame.maxY - height - 8, screenFrame.maxY - height - 10))
-            panel.setFrame(NSRect(x: round(x), y: round(y), width: width, height: height), display: true)
-            panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 2)
-        }
-        panel.invalidateShadow()
-    }
-
-    private func ensurePanel() -> NSPanel {
-        if let existing = panel { return existing }
-        let p = FloatingHoverNSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: Self.panelWidth, height: Self.panelHeight),
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        p.minSize = NSSize(width: Self.panelWidth, height: Self.panelHeight)
-        p.maxSize = NSSize(width: Self.panelWidth, height: Self.panelHeight)
-        p.isOpaque = false
-        p.backgroundColor = .clear
-        p.hasShadow = true
-        p.hidesOnDeactivate = false
-        p.isReleasedWhenClosed = false
-        p.acceptsMouseMovedEvents = true
-        p.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
-        p.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 2)
-        self.panel = p
-        return p
-    }
-}
-
 /// Level-3 Expanded Interactive History Graph Panel View (large scrubbable chart + floating dark timestamp tooltip + range selector).
-private struct TertiaryHistoryChartPanelView: View {
+struct TertiaryHistoryChartPanelView: View {
     let metric: TertiaryChartMetric
     @ObservedObject var controller: AppController
     @Environment(\.colorScheme) private var systemScheme
@@ -2579,7 +2416,7 @@ final class HoverDetailPanelController {
     static let maxPanelHeight: CGFloat = 668
 
     let state = HoverDetailPanelState()
-    private let tertiaryController = TertiaryChartPanelController()
+    private let tertiaryController = TertiaryPanelController()
     private var panel: NSPanel?
     private var hostingView: NSHostingView<ActiveHoverDetailShellView>?
     private var hideTask: Task<Void, Never>?
@@ -2598,7 +2435,7 @@ final class HoverDetailPanelController {
         let moduleChanged = (state.module != module)
         state.module = module
         if moduleChanged {
-            state.activeTertiaryMetric = nil
+            state.activeTertiaryContent = nil
             state.isHoveringTertiary = false
             tertiaryController.hideImmediate()
         }
@@ -2627,12 +2464,12 @@ final class HoverDetailPanelController {
                 onHeightMeasured: { [weak self] height in
                     self?.updateHeight(height)
                 },
-                onHoverTertiaryChart: { [weak self] metric in
+                onHoverTertiary: { [weak self] content in
                     guard let self else { return }
-                    if let metric {
-                        self.showTertiaryChart(metric)
+                    if let content {
+                        self.showTertiary(content)
                     } else {
-                        self.scheduleHideTertiaryChart()
+                        self.scheduleHideTertiary()
                     }
                 }
             )
@@ -2663,12 +2500,12 @@ final class HoverDetailPanelController {
         panel.orderFrontRegardless()
     }
 
-    private func showTertiaryChart(_ metric: TertiaryChartMetric) {
+    private func showTertiary(_ content: TertiaryPanelContent) {
         guard let controller = lastController else { return }
         cancelScheduledHide()
-        state.activeTertiaryMetric = metric
+        state.activeTertiaryContent = content
         tertiaryController.show(
-            metric: metric,
+            content: content,
             anchorPanel: panel,
             controller: controller,
             onHoverChange: { [weak self] hovering in
@@ -2683,9 +2520,9 @@ final class HoverDetailPanelController {
         )
     }
 
-    private func scheduleHideTertiaryChart() {
+    private func scheduleHideTertiary() {
         tertiaryController.scheduleHide { [weak self] in
-            self?.state.activeTertiaryMetric = nil
+            self?.state.activeTertiaryContent = nil
             self?.state.isHoveringTertiary = false
         }
     }
@@ -2730,7 +2567,7 @@ final class HoverDetailPanelController {
         tertiaryController.hideImmediate()
         state.isHoveringPanel = false
         state.isHoveringTertiary = false
-        state.activeTertiaryMetric = nil
+        state.activeTertiaryContent = nil
         state.module = nil
         panel?.orderOut(nil)
         // Detach SwiftUI hosting tree while hidden -> 0% idle CPU & 0 stale sizing constraints
@@ -2837,7 +2674,7 @@ private struct ActiveHoverDetailShellView: View {
     @Environment(\.colorScheme) private var systemScheme
     let onHoverChange: (Bool) -> Void
     let onHeightMeasured: (CGFloat) -> Void
-    let onHoverTertiaryChart: (TertiaryChartMetric?) -> Void
+    let onHoverTertiary: (TertiaryPanelContent?) -> Void
 
     private var theme: PawTheme {
         controller.resolvedTheme(systemScheme: systemScheme)
@@ -2850,9 +2687,9 @@ private struct ActiveHoverDetailShellView: View {
             controller: controller,
             theme: theme,
             maxPanelHeight: HoverDetailPanelController.maxPanelHeight,
-            activeTertiaryMetric: state.activeTertiaryMetric,
+            activeTertiaryContent: state.activeTertiaryContent,
             onHeightMeasured: onHeightMeasured,
-            onHoverTertiaryChart: onHoverTertiaryChart
+            onHoverTertiary: onHoverTertiary
         )
         .id(module)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -2876,9 +2713,9 @@ struct HoverDetailInspectorView: View {
     @ObservedObject var controller: AppController
     let theme: PawTheme
     var maxPanelHeight: CGFloat = HoverDetailPanelController.maxPanelHeight
-    var activeTertiaryMetric: TertiaryChartMetric? = nil
+    var activeTertiaryContent: TertiaryPanelContent? = nil
     var onHeightMeasured: ((CGFloat) -> Void)? = nil
-    var onHoverTertiaryChart: ((TertiaryChartMetric?) -> Void)? = nil
+    var onHoverTertiary: ((TertiaryPanelContent?) -> Void)? = nil
 
     @State private var metrics = HoverInspectorMetrics()
     @State private var sensorFilter: SensorCategoryFilter = .all
@@ -3013,7 +2850,8 @@ struct HoverDetailInspectorView: View {
     ) -> some View {
         let range = controller.selectedHistoryRange
         let timestamps = controller.historyTimestamps(for: range)
-        let isTertiaryActive = (tertiaryMetric != nil && activeTertiaryMetric == tertiaryMetric)
+        let targetContent: TertiaryPanelContent? = tertiaryMetric.map { .historyChart($0) }
+        let isTertiaryActive = (targetContent != nil && activeTertiaryContent == targetContent)
         return detailBox(L("\(title) · 过去 \(range.displayLabel)", "\(title) · Last \(range.displayLabel)")) {
             DualTelemetryLineChart(
                 primary: primary,
@@ -3050,7 +2888,7 @@ struct HoverDetailInspectorView: View {
                         .foregroundStyle(theme.textMuted)
                         .lineLimit(1)
                 }
-                if tertiaryMetric != nil {
+                if targetContent != nil {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 8.5, weight: .semibold))
                         .foregroundStyle(isTertiaryActive ? theme.accentBlue : theme.textMuted)
@@ -3058,22 +2896,22 @@ struct HoverDetailInspectorView: View {
             }
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(isTertiaryActive ? theme.accentBlue.opacity(0.65) : Color.clear, lineWidth: 1.2)
                 .allowsHitTesting(false)
         )
         .onTapGesture {
-            if let tertiaryMetric {
-                onHoverTertiaryChart?(tertiaryMetric)
+            if let targetContent {
+                onHoverTertiary?(targetContent)
             }
         }
         .overlay(
             AlwaysActiveHoverOverlay { hovering in
-                guard let tertiaryMetric else { return }
+                guard let targetContent else { return }
                 if hovering {
-                    onHoverTertiaryChart?(tertiaryMetric)
+                    onHoverTertiary?(targetContent)
                 } else {
-                    onHoverTertiaryChart?(nil)
+                    onHoverTertiary?(nil)
                 }
             }
         )
@@ -3184,16 +3022,49 @@ struct HoverDetailInspectorView: View {
             activeLimit: hoverLimit,
             highlightCPU: false
         )
-        detailBox(L("分页活动 (VM Page I/O)", "VM Page I/O")) {
+        let isMemVMActive = (activeTertiaryContent == .memoryVMDetail)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Text(L("VM 分页与交换区 (Swap)", "VM Paging & Swap"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                Spacer(minLength: 4)
+                HStack(spacing: 3) {
+                    Text(L("完整拆解", "VM Details"))
+                        .font(.system(size: 9.5, weight: .medium))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5, weight: .semibold))
+                }
+                .foregroundStyle(isMemVMActive ? theme.accentBlue : theme.textMuted)
+            }
             detailRow(L("读取分页 (Page-in)", "Page-in"), "\(snap.memory.pageIns)")
             detailRow(L("写入分页 (Page-out)", "Page-out"), "\(snap.memory.pageOuts)")
-        }
-        detailBox(L("已使用的交换区 (Swap)", "Swap Usage")) {
+            Divider().opacity(0.3)
             let swapGB = Double(snap.memory.swapUsedBytes) / 1_073_741_824.0
             let swapCap = max(2.0, ceil(swapGB + 1.0))
             detailRow(L("当前 Swap", "Swap Used"), String(format: "%.1f GB / %.0f GB", swapGB, swapCap), valueColor: theme.accentBlue)
             PixelSegmentBar(progress: min(1, swapGB / swapCap), segments: 16, activeColor: theme.accentBlue, trackColor: theme.controlBg, height: 6, spacing: 2)
         }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(isMemVMActive ? theme.accentBlue.opacity(0.65) : theme.borderDefault, lineWidth: isMemVMActive ? 1.2 : 1)
+        )
+        .onTapGesture {
+            onHoverTertiary?(.memoryVMDetail)
+        }
+        .overlay(
+            AlwaysActiveHoverOverlay { hovering in
+                if hovering {
+                    onHoverTertiary?(.memoryVMDetail)
+                } else {
+                    onHoverTertiary?(nil)
+                }
+            }
+        )
     }
 
     @ViewBuilder
@@ -3201,17 +3072,51 @@ struct HoverDetailInspectorView: View {
         detailBox(L("全部分区与读写速率", "Volumes & Disk I/O")) {
             let vols = snap.volumes
             ForEach(Array(vols.enumerated()), id: \.element.id) { idx, vol in
+                let diskContent = TertiaryPanelContent.diskDetail(mountPoint: vol.mountPoint, volumeName: vol.name)
+                let isDiskActive = (activeTertiaryContent == diskContent)
                 VStack(alignment: .leading, spacing: 4) {
-                    detailRow(
-                        vol.name + (vol.isExternal ? L(" (外接)", " (Ext)") : ""),
-                        L("余 \(ByteFormatter.formatBytes(vol.freeBytes))", "\(ByteFormatter.formatBytes(vol.freeBytes)) free")
-                    )
+                    HStack(spacing: 5) {
+                        Text(vol.name + (vol.isExternal ? L(" (外接)", " (Ext)") : ""))
+                            .font(.system(size: 11, weight: isDiskActive ? .semibold : .medium))
+                            .foregroundStyle(isDiskActive ? theme.textPrimary : theme.textSecondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(L("余 \(ByteFormatter.formatBytes(vol.freeBytes))", "\(ByteFormatter.formatBytes(vol.freeBytes)) free"))
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(theme.textPrimary)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(isDiskActive ? theme.accentBlue : theme.textMuted.opacity(0.65))
+                    }
                     detailRow(
                         L("总容量 · 读写", "Total · R/W"),
                         "\(ByteFormatter.formatBytes(vol.totalBytes)) · R \(ByteFormatter.formatSpeed(vol.readBytesPerSec)) / W \(ByteFormatter.formatSpeed(vol.writeBytesPerSec))",
                         valueColor: theme.textSecondary
                     )
                 }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 5)
+                .background(isDiskActive ? theme.rowBg : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(isDiskActive ? theme.accentBlue.opacity(0.55) : Color.clear, lineWidth: 1)
+                )
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    onHoverTertiary?(diskContent)
+                }
+                .overlay(
+                    AlwaysActiveHoverOverlay { hovering in
+                        if hovering {
+                            onHoverTertiary?(diskContent)
+                        } else {
+                            onHoverTertiary?(nil)
+                        }
+                    }
+                )
                 if idx < vols.count - 1 {
                     Divider().opacity(0.3)
                 }
@@ -3245,13 +3150,52 @@ struct HoverDetailInspectorView: View {
             tertiaryMetric: .network
         )
 
-        detailBox(L("网络接口与地址", "Interfaces & Addresses")) {
+        let netTertiary = TertiaryPanelContent.networkDetail(preferredInterface: snap.network.activeInterface)
+        let isNetDetailActive: Bool = {
+            if case .networkDetail = activeTertiaryContent { return true }
+            return false
+        }()
+
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Text(L("网络接口与地址", "Interfaces & Addresses"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                Spacer(minLength: 4)
+                HStack(spacing: 3) {
+                    Text(L("IP · DNS · Wi-Fi", "IP · DNS · Wi-Fi"))
+                        .font(.system(size: 9.5, weight: .medium))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5, weight: .semibold))
+                }
+                .foregroundStyle(isNetDetailActive ? theme.accentBlue : theme.textMuted)
+            }
             detailRow(L("活跃网卡", "Active Interface"), snap.network.activeInterface, valueColor: theme.accentBlue)
             detailRow("LAN IP", snap.network.lanIp)
             if let ts = snap.network.tailscaleIp {
                 detailRow("Tailscale IP", ts, valueColor: theme.accentGreen)
             }
         }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(isNetDetailActive ? theme.accentBlue.opacity(0.65) : theme.borderDefault, lineWidth: isNetDetailActive ? 1.2 : 1)
+        )
+        .onTapGesture {
+            onHoverTertiary?(netTertiary)
+        }
+        .overlay(
+            AlwaysActiveHoverOverlay { hovering in
+                if hovering {
+                    onHoverTertiary?(netTertiary)
+                } else {
+                    onHoverTertiary?(nil)
+                }
+            }
+        )
         detailBox(L("会话累计流量", "Session Traffic")) {
             detailRow(L("累计下载 (Rx)", "Total Download (Rx)"), ByteFormatter.formatBytes(snap.network.totalRxBytes), valueColor: theme.accentBlue)
             detailRow(L("累计上传 (Tx)", "Total Upload (Tx)"), ByteFormatter.formatBytes(snap.network.totalTxBytes), valueColor: theme.accentGreen)
@@ -3286,8 +3230,23 @@ struct HoverDetailInspectorView: View {
             tertiaryMetric: .sensors
         )
 
-        // Multi-Fan + Quick Mode Switcher + Mini Curve Preview
-        detailBox(L("风扇控制与温控曲线", "Fan Control & Curve")) {
+        // Compact Fan Summary Card -> hover/click opens full interactive Fan Studio in Level-3
+        let isFanStudioActive = (activeTertiaryContent == .fanControl)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Text(L("风扇控制与散热", "Fan & Thermal Control"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                Spacer(minLength: 4)
+                HStack(spacing: 3) {
+                    Text(L("调速与曲线", "Curve & Speed"))
+                        .font(.system(size: 9.5, weight: .medium))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5, weight: .semibold))
+                }
+                .foregroundStyle(isFanStudioActive ? theme.accentBlue : theme.textMuted)
+            }
+
             HStack(spacing: 4) {
                 ForEach(FanControlMode.allCases) { mode in
                     let active = controller.fanControlState.mode == mode
@@ -3339,203 +3298,53 @@ struct HoverDetailInspectorView: View {
                     }
                 }
             }
-
-            // Mode-specific interactive fan rate / curve editor right inside the hover panel
-            switch controller.fanControlState.mode {
-            case .manual:
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(L("手动定速目标", "Manual Target"))
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(theme.textSecondary)
-                        Spacer()
-                        let pct = controller.fanControlState.manualPercent
-                        let estRpm: String = {
-                            guard let firstFan = snap.fans.first else { return "" }
-                            let span = max(0, firstFan.maxRpm - firstFan.minRpm)
-                            let target = firstFan.minRpm + Int(round(Double(span) * pct / 100.0))
-                            return " · \(target) RPM"
-                        }()
-                        Text(String(format: "%.0f%%%@", pct, estRpm))
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(theme.accentBlue)
-                            .monospacedDigit()
-                    }
-
-                    Slider(
-                        value: Binding(
-                            get: { controller.fanControlState.manualPercent },
-                            set: { controller.fanControlState.manualPercent = round($0) }
-                        ),
-                        in: 0...100,
-                        step: 1
-                    )
-                    .controlSize(.small)
-                    .tint(theme.accentBlue)
-
-                    HStack(spacing: 4) {
-                        ForEach([25.0, 50.0, 75.0, 100.0], id: \.self) { presetPct in
-                            let active = abs(controller.fanControlState.manualPercent - presetPct) < 0.5
-                            Button {
-                                controller.fanControlState.manualPercent = presetPct
-                            } label: {
-                                Text("\(Int(presetPct))%")
-                                    .font(.system(size: 9.5, weight: active ? .semibold : .medium, design: .monospaced))
-                                    .foregroundStyle(active ? theme.pillActiveText : theme.textSecondary)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 3.5)
-                                    .background(active ? theme.pillActiveBg : theme.cardBg)
-                                    .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 4.5).stroke(active ? theme.pillActiveBg : theme.borderSubtle, lineWidth: 1))
-                                    .pawInteractive(cornerRadius: 4.5, hoverOpacity: active ? 0.05 : 0.10)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .padding(8)
-                .background(theme.rowBg)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(theme.borderSubtle, lineWidth: 1))
-
-            case .curve:
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 4) {
-                        ForEach(FanCurvePreset.allPresets) { preset in
-                            let matches = controller.fanControlState.curvePoints == preset.points
-                            Button {
-                                controller.applyFanCurvePreset(preset)
-                            } label: {
-                                Text(preset.name)
-                                    .font(.system(size: 9.5, weight: matches ? .semibold : .medium))
-                                    .foregroundStyle(matches ? theme.pillActiveText : theme.textSecondary)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 3.5)
-                                    .background(matches ? theme.pillActiveBg : theme.rowBg)
-                                    .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 4.5).stroke(matches ? theme.pillActiveBg : theme.borderSubtle, lineWidth: 1))
-                                    .pawInteractive(cornerRadius: 4.5, hoverOpacity: matches ? 0.05 : 0.10)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    FanCurveInteractiveCanvas(
-                        points: controller.fanControlState.curvePoints,
-                        currentTempCelsius: snap.thermal.socCelsius,
-                        evaluatedSpeedPercent: controller.fanEngine.evaluateCurvePercent(
-                            tempCelsius: snap.thermal.socCelsius,
-                            points: controller.fanControlState.curvePoints
-                        ),
-                        theme: theme,
-                        height: 116,
-                        interactive: true,
-                        onUpdatePoint: { id, temp, pct in
-                            controller.updateFanCurvePoint(id: id, tempCelsius: temp, speedPercent: pct)
-                        }
-                    )
-
-                    let sortedPts = controller.fanControlState.curvePoints.sorted { $0.tempCelsius < $1.tempCelsius }
-                    HStack(spacing: 4) {
-                        ForEach(sortedPts) { pt in
-                            Text(String(format: "%.0f°→%.0f%%", pt.tempCelsius, pt.speedPercent))
-                                .font(.system(size: 9, weight: .medium, design: .monospaced))
-                                .foregroundStyle(theme.textPrimary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 3)
-                                .background(theme.rowBg)
-                                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 4).stroke(theme.borderSubtle, lineWidth: 1))
-                        }
-                    }
-                }
-
-            case .auto:
-                VStack(alignment: .leading, spacing: 4) {
-                    FanCurveInteractiveCanvas(
-                        points: controller.fanControlState.curvePoints,
-                        currentTempCelsius: snap.thermal.socCelsius,
-                        evaluatedSpeedPercent: controller.fanEngine.evaluateCurvePercent(
-                            tempCelsius: snap.thermal.socCelsius,
-                            points: controller.fanControlState.curvePoints
-                        ),
-                        theme: theme,
-                        height: 92,
-                        interactive: true,
-                        onUpdatePoint: { id, temp, pct in
-                            controller.updateFanCurvePoint(id: id, tempCelsius: temp, speedPercent: pct)
-                        }
-                    )
-                    Text(L("直接拖动曲线节点可切入自定义温控曲线", "Drag any curve handle to switch to Custom Curve"))
-                        .font(.system(size: 9))
-                        .foregroundStyle(theme.textMuted)
-                }
-            }
-
-            if controller.isFanHelperReady {
-                HStack(spacing: 5) {
-                    RoundedRectangle(cornerRadius: 1.5)
-                        .fill(controller.fanControlState.mode == .auto ? theme.accentGreen : theme.accentBlue)
-                        .frame(width: 5, height: 5)
-                    Text(controller.fanStatusMessage)
-                        .font(.system(size: 9.5, design: .monospaced))
-                        .foregroundStyle(theme.textMuted)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text(L(
-                        String(format: "目标 %.0f%%", controller.activeFanTargetPercent),
-                        String(format: "Target %.0f%%", controller.activeFanTargetPercent)
-                    ))
-                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(theme.accentBlue)
-                }
-            } else {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("安装风扇控制 Helper 以生效", "Install Fan Helper to Apply"))
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(theme.textPrimary)
-                            .lineLimit(1)
-                        Text(controller.fanHelperNotice ?? L("可选组件 · 仅用于写入 SMC 调节转速", "Optional · Used only for SMC fan speed writes"))
-                            .font(.system(size: 9))
-                            .foregroundStyle(controller.fanHelperNotice != nil ? theme.accentAmber : theme.textMuted)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                    let busy = controller.fanHelperStatus == .installing
-                    Button {
-                        controller.installFanHelper()
-                    } label: {
-                        Text(busy ? L("安装中...", "Installing...") : L("安装 Helper", "Install Helper"))
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(theme.pillActiveText)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4.5)
-                            .background(theme.pillActiveBg)
-                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                            .pawInteractive(cornerRadius: 5, hoverOpacity: 0.08)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(busy)
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(theme.rowBg)
-                .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                        .stroke(theme.borderDefault, lineWidth: 1)
-                )
-            }
         }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(isFanStudioActive ? theme.accentBlue.opacity(0.65) : theme.borderDefault, lineWidth: isFanStudioActive ? 1.2 : 1)
+        )
+        .onTapGesture {
+            onHoverTertiary?(.fanControl)
+        }
+        .overlay(
+            AlwaysActiveHoverOverlay { hovering in
+                if hovering {
+                    onHoverTertiary?(.fanControl)
+                } else {
+                    onHoverTertiary?(nil)
+                }
+            }
+        )
         .onAppear {
             controller.refreshFanHelperStatus()
         }
 
-        // Expanded Multi-Category Sensors
-        detailBox(L("多域传感器与分项功耗", "Sensors & Power Breakdown")) {
+        // Expanded Multi-Category Sensors -> hover/click opens complete All Sensors inspector in Level-3
+        let isAllSensorsActive: Bool = {
+            if case .allSensors = activeTertiaryContent { return true }
+            return false
+        }()
+        let allSensorsContent = TertiaryPanelContent.allSensors(initialFilter: sensorFilter)
+
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Text(L("多域传感器与分项功耗", "Sensors & Power Breakdown"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                Spacer(minLength: 4)
+                HStack(spacing: 3) {
+                    Text(L("全部 \(snap.sensors.count) 项", "All \(snap.sensors.count)"))
+                        .font(.system(size: 9.5, weight: .medium))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5, weight: .semibold))
+                }
+                .foregroundStyle(isAllSensorsActive ? theme.accentBlue : theme.textMuted)
+            }
+
             HStack(spacing: 3) {
                 ForEach(SensorCategoryFilter.allCases) { filter in
                     let active = sensorFilter == filter
@@ -3580,6 +3389,26 @@ struct HoverDetailInspectorView: View {
             detailRow(L("整机估算功耗", "Est. Total Power"), String(format: "%.1f W", snap.power.totalWatts), valueColor: theme.accentGreen)
             detailRow(L("今日预估电费", "Est. Cost Today"), controller.todayCostFormatted, valueColor: theme.accentAmber)
         }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(isAllSensorsActive ? theme.accentBlue.opacity(0.65) : theme.borderDefault, lineWidth: isAllSensorsActive ? 1.2 : 1)
+        )
+        .onTapGesture {
+            onHoverTertiary?(allSensorsContent)
+        }
+        .overlay(
+            AlwaysActiveHoverOverlay { hovering in
+                if hovering {
+                    onHoverTertiary?(allSensorsContent)
+                } else {
+                    onHoverTertiary?(nil)
+                }
+            }
+        )
     }
 
     @ViewBuilder
@@ -3621,7 +3450,21 @@ struct HoverDetailInspectorView: View {
             )
         }
 
-        detailBox(L("电池健康与电源", "Battery Health & Power")) {
+        let isBatDetailActive = (activeTertiaryContent == .batteryDetail)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Text(L("电池健康与电源", "Battery Health & Power"))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                Spacer(minLength: 4)
+                HStack(spacing: 3) {
+                    Text(L("电芯 · 适配器", "Cells · Adapter"))
+                        .font(.system(size: 9.5, weight: .medium))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5, weight: .semibold))
+                }
+                .foregroundStyle(isBatDetailActive ? theme.accentBlue : theme.textMuted)
+            }
             if let bat = snap.battery {
                 detailRow(
                     L("电量 / 状态", "Charge / Status"),
@@ -3640,13 +3483,62 @@ struct HoverDetailInspectorView: View {
                 detailRow(L("供电方式", "Power Source"), L("桌面主机 (常亮 AC)", "Desktop Mac (AC Power)"))
             }
         }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(isBatDetailActive ? theme.accentBlue.opacity(0.65) : theme.borderDefault, lineWidth: isBatDetailActive ? 1.2 : 1)
+        )
+        .onTapGesture {
+            onHoverTertiary?(.batteryDetail)
+        }
+        .overlay(
+            AlwaysActiveHoverOverlay { hovering in
+                if hovering {
+                    onHoverTertiary?(.batteryDetail)
+                } else {
+                    onHoverTertiary?(nil)
+                }
+            }
+        )
+
         detailBox(snap.bluetoothDevices.isEmpty ? L("蓝牙外设电量", "Bluetooth Battery") : L("蓝牙外设电量 (\(snap.bluetoothDevices.count))", "Bluetooth Battery (\(snap.bluetoothDevices.count))")) {
             if snap.bluetoothDevices.isEmpty {
                 detailRow(L("未检测到外设", "No devices detected"), "—", valueColor: theme.textMuted)
             } else {
-                VStack(spacing: 7) {
+                VStack(spacing: 5) {
                     ForEach(snap.bluetoothDevices) { d in
-                        BluetoothPeripheralRowView(device: d, theme: theme, compact: false)
+                        let btContent = TertiaryPanelContent.bluetoothDetail(deviceName: d.name)
+                        let isBtActive = (activeTertiaryContent == btContent)
+                        HStack(spacing: 5) {
+                            BluetoothPeripheralRowView(device: d, theme: theme, compact: false)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .foregroundStyle(isBtActive ? theme.accentBlue : theme.textMuted.opacity(0.6))
+                        }
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 3.5)
+                        .background(isBtActive ? theme.rowBg : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(isBtActive ? theme.accentBlue.opacity(0.55) : Color.clear, lineWidth: 1)
+                        )
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            onHoverTertiary?(btContent)
+                        }
+                        .overlay(
+                            AlwaysActiveHoverOverlay { hovering in
+                                if hovering {
+                                    onHoverTertiary?(btContent)
+                                } else {
+                                    onHoverTertiary?(nil)
+                                }
+                            }
+                        )
                     }
                 }
             }
@@ -3704,10 +3596,16 @@ struct HoverDetailInspectorView: View {
             }
 
             ForEach(rows) { row in
+                let procContent = TertiaryPanelContent.processInspector(
+                    label: row.label,
+                    primaryPid: row.pid,
+                    isGrouped: row.isGrouped
+                )
+                let isRowActive = (activeTertiaryContent == procContent)
                 HStack(spacing: 5) {
                     Text(row.label)
-                        .font(.system(size: 11))
-                        .foregroundStyle(theme.textSecondary)
+                        .font(.system(size: 11, weight: isRowActive ? .medium : .regular))
+                        .foregroundStyle(isRowActive ? theme.textPrimary : theme.textSecondary)
                         .lineLimit(1)
                     if row.isGrouped && row.processCount > 1 {
                         Text("×\(row.processCount)")
@@ -3724,7 +3622,27 @@ struct HoverDetailInspectorView: View {
                         .foregroundStyle(highlightCPU ? theme.accentBlue : theme.textPrimary)
                         .monospacedDigit()
                         .lineLimit(1)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(isRowActive ? theme.accentBlue : theme.textMuted.opacity(0.55))
                 }
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2.5)
+                .background(isRowActive ? theme.rowBg : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    onHoverTertiary?(procContent)
+                }
+                .overlay(
+                    AlwaysActiveHoverOverlay { hovering in
+                        if hovering {
+                            onHoverTertiary?(procContent)
+                        } else {
+                            onHoverTertiary?(nil)
+                        }
+                    }
+                )
             }
         }
         .padding(11)

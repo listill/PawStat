@@ -26,6 +26,8 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("IOKit", .when(platforms: [.macOS])),
                 .linkedFramework("CoreAudio", .when(platforms: [.macOS])),
+                .linkedFramework("SystemConfiguration", .when(platforms: [.macOS])),
+                .linkedFramework("CoreWLAN", .when(platforms: [.macOS])),
                 .linkedFramework("AppKit", .when(platforms: [.macOS])),
                 .linkedFramework("ImageIO"),
                 .linkedFramework("CoreGraphics"),

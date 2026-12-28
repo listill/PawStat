@@ -2460,4 +2460,112 @@ final class PawStatCoreTests: XCTestCase {
             XCTAssertEqual(L("设置", "Settings"), "Settings")
         }
     }
+
+    #if os(macOS)
+    func testOnDemandNetworkAndProcessDetailInspectors() {
+        // 1. NetworkDetailInspector pure parsing helpers
+        XCTAssertEqual(NetworkDetailInspector.formatMACAddress([0xAA, 0xBB, 0xCC, 0x01, 0x02, 0x03]), "aa:bb:cc:01:02:03")
+        XCTAssertNil(NetworkDetailInspector.formatMACAddress([0, 0, 0, 0, 0, 0]))
+        XCTAssertNil(NetworkDetailInspector.formatMACAddress([1, 2, 3]))
+
+        let dns = NetworkDetailInspector.parseDNSDictionary([
+            "ServerAddresses": ["1.1.1.1", "8.8.8.8"],
+            "SearchDomains": ["local", "lan"]
+        ])
+        XCTAssertEqual(dns.servers, ["1.1.1.1", "8.8.8.8"])
+        XCTAssertEqual(dns.domains, ["local", "lan"])
+
+        let proxy = NetworkDetailInspector.parseProxyDictionary([
+            "HTTPEnable": 1,
+            "HTTPProxy": "127.0.0.1",
+            "HTTPPort": 7890,
+            "SOCKSEnable": 1,
+            "SOCKSProxy": "127.0.0.1",
+            "SOCKSPort": 7891
+        ])
+        XCTAssertTrue(proxy.hasAnyProxy)
+        XCTAssertEqual(proxy.httpEndpoint, "127.0.0.1:7890")
+        XCTAssertEqual(proxy.socksEndpoint, "127.0.0.1:7891")
+        XCTAssertFalse(proxy.httpsEnabled)
+
+        // Live capture runs safely without root privileges
+        let liveNet = NetworkDetailInspector.capture()
+        XCTAssertGreaterThanOrEqual(liveNet.interfaces.count, 0)
+
+        // 2. ProcessDetailInspector bundle parsing & live self-inspection
+        let samplePath = "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper"
+        XCTAssertEqual(ProcessDetailInspector.extractAppBundlePath(fromPath: samplePath), "/Applications/Google Chrome.app")
+        XCTAssertEqual(ProcessDetailInspector.extractAppBundleName(fromPath: samplePath), "Google Chrome")
+
+        let selfPid = getpid()
+        let selfInspect = ProcessDetailInspector.inspect(
+            label: "xctest",
+            primaryPid: selfPid,
+            isGrouped: false,
+            liveProcesses: [
+                ProcessMetrics(pid: selfPid, name: "xctest", label: "xctest", cpuPercent: 1.5, memoryBytes: 32_000_000)
+            ]
+        )
+        XCTAssertEqual(selfInspect.primaryPid, selfPid)
+        XCTAssertFalse(selfInspect.members.isEmpty)
+        XCTAssertGreaterThanOrEqual(selfInspect.totalThreads, 1)
+        XCTAssertFalse(selfInspect.architecture.isEmpty)
+        // Self-protection: must never allow terminating our own process
+        XCTAssertFalse(selfInspect.canTerminate)
+    }
+
+    func testOnDemandDiskBatteryAndMemoryVMInspectors() {
+        // 1. DiskDetailInspector base disk extraction & live root volume probe
+        XCTAssertEqual(DiskDetailInspector.extractBaseBSDDisk(fromDeviceNode: "/dev/disk3s1s1"), "disk3")
+        XCTAssertEqual(DiskDetailInspector.extractBaseBSDDisk(fromDeviceNode: "disk12s2"), "disk12")
+        XCTAssertNil(DiskDetailInspector.extractBaseBSDDisk(fromDeviceNode: "map auto_home"))
+
+        let rootDisk = DiskDetailInspector.inspect(mountPoint: "/", fallbackName: "Macintosh HD")
+        XCTAssertEqual(rootDisk.mountPoint, "/")
+        XCTAssertGreaterThan(rootDisk.totalBytes, 0)
+        XCTAssertFalse(rootDisk.canEject)
+
+        // 2. BatteryDetailInspector pure parsing (Apple Silicon BatteryData + AdapterDetails)
+        let parsedBat = BatteryDetailInspector.parseSmartBatteryDetail([
+            "BatteryInstalled": true,
+            "CurrentCapacity": 84,
+            "MaxCapacity": 100,
+            "IsCharging": true,
+            "ExternalConnected": true,
+            "CycleCount": 42,
+            "Voltage": 12450,
+            "InstantAmperage": 2400,
+            "Temperature": 30450,
+            "BatteryData": [
+                "DesignCapacity": 6249,
+                "NominalChargeCapacity": 6120
+            ],
+            "AdapterDetails": [
+                "Watts": 140,
+                "AdapterVoltage": 28000,
+                "Current": 5000,
+                "Name": "140W USB-C Power Adapter"
+            ]
+        ], isLowPowerMode: false)
+        XCTAssertTrue(parsedBat.isBatteryPresent)
+        XCTAssertEqual(parsedBat.chargePercent, 84)
+        XCTAssertEqual(parsedBat.healthPercent, 98)
+        XCTAssertEqual(parsedBat.cycleCount, 42)
+        XCTAssertEqual(parsedBat.adapterWatts, 140)
+        XCTAssertEqual(parsedBat.adapterName, "140W USB-C Power Adapter")
+        XCTAssertTrue(parsedBat.conditionHealthy)
+        XCTAssertEqual(parsedBat.temperatureCelsius ?? 0, 31.4, accuracy: 0.2)
+
+        // Live battery capture must never crash (works on both laptop and desktop Mac)
+        _ = BatteryDetailInspector.capture()
+
+        // 3. MemoryDetailInspector live VM breakdown
+        let mem = MemoryDetailInspector.capture()
+        XCTAssertGreaterThan(mem.totalBytes, 0)
+        XCTAssertGreaterThan(mem.usedBytes, 0)
+        XCTAssertLessThanOrEqual(mem.usedBytes, mem.totalBytes)
+        XCTAssertGreaterThanOrEqual(mem.pressurePercent, 1)
+        XCTAssertLessThanOrEqual(mem.pressurePercent, 100)
+    }
+    #endif
 }
