@@ -82,19 +82,26 @@ private enum PresetSpeciesFilter: String, CaseIterable, Identifiable {
 /// `RenderBox` backing layers, and telemetry view updates (0.00% CPU, 0 B hidden graphics RAM).
 struct MainControlWindowView: View {
     let controller: AppController
+    let forceVisible: Bool
     @Environment(\.openWindow) private var openWindow
 
     @State private var isWindowVisible: Bool = true
-    @State private var selectedTab: MainWindowTab = .room
+    @State private var selectedTab: MainWindowTab
     @State private var careerSubTab: CareerSubTab = .shopAndTheme
     @State private var purePetMode: Bool = false
     @State private var presetSpeciesFilter: PresetSpeciesFilter = .all
     @State private var selectedSensorFilter: SensorCategoryFilter = .all
     @State private var processSearchText: String = ""
 
+    init(controller: AppController, initialTab: MainWindowTab = .room, forceVisible: Bool = false) {
+        self.controller = controller
+        self.forceVisible = forceVisible
+        _selectedTab = State(initialValue: initialTab)
+    }
+
     var body: some View {
         Group {
-            if isWindowVisible {
+            if forceVisible || isWindowVisible {
                 MainControlWindowActiveContent(
                     controller: controller,
                     selectedTab: $selectedTab,
@@ -112,6 +119,7 @@ struct MainControlWindowView: View {
         .frame(minWidth: 960, minHeight: 640)
         .background(
             MainWindowVisibilityObserver { visible in
+                guard !forceVisible else { return }
                 if isWindowVisible != visible {
                     isWindowVisible = visible
                 }

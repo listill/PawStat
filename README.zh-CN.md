@@ -16,6 +16,10 @@
   <a href="./README.md">English</a> | <strong>简体中文</strong>
 </p>
 
+<p align="center">
+  <img src="./docs/screenshots/cozy-room.png" alt="PawStat 2.5D 像素温馨小屋" width="100%" />
+</p>
+
 ---
 
 ## 简介
@@ -23,6 +27,27 @@
 PawStat 是一款原生 Swift 开发的 macOS 菜单栏硬件监控工具，搭配一只会随系统真实负载和活动状态实时反应的 2.5D 像素小宠。
 
 全部采集与渲染都在本机完成，无需 `sudo`、不依赖 Electron，也没有云端账号。下拉面板与主控窗口关闭后会自动暂停高频渲染与刷新；内置英文和简体中文，可在设置里实时切换。
+
+---
+
+## 界面预览
+
+<p align="center">
+  <img src="./docs/screenshots/menubar-cascade.png" alt="PawStat 顶部菜单栏与三级硬件级联详情" width="100%" />
+</p>
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/hardware-details.png" alt="PawStat 硬件监控总览" width="100%" />
+      <p align="center"><sub><b>硬件详情</b> — CPU/GPU 实时曲线、统一内存、SMC 传感器与温控曲线</sub></p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/pet-workshop.png" alt="PawStat 宠物工坊与本机拍照定制" width="100%" />
+      <p align="center"><sub><b>宠物工坊</b> — 14 款预设、外观与配饰自定义及本机 Vision 照片生成</sub></p>
+    </td>
+  </tr>
+</table>
 
 ---
 

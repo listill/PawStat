@@ -1944,6 +1944,13 @@ final class AppController: ObservableObject {
         return result
     }
 
+    #if DEBUG
+    func pauseTelemetryForExport() {
+        pollingTask?.cancel()
+        pollingTask = nil
+    }
+    #endif
+
     func applyAIPetResult(_ result: AIPetCustomizationResult) {
         genome = result.genome
         genomeStore.save(result.genome)
@@ -2133,7 +2140,7 @@ struct MenuBarPopoverView: View {
 /// High-Density Modular MenuBarExtra Popover Active Body (Fixed 352×678pt — NEVER crops!).
 /// Mounted only while the popover is actually visible on screen; torn down on dismiss to release
 /// all 10 hardware cards, 14-core charts, mini pixel room, and RenderBox layers immediately.
-private struct MenuBarPopoverActiveBody: View {
+struct MenuBarPopoverActiveBody: View {
     @ObservedObject var controller: AppController
     let detailPanel: HoverDetailPanelController
     @Environment(\.colorScheme) private var systemScheme
@@ -2385,7 +2392,7 @@ private struct MenuBarPopoverActiveBody: View {
                 mattePill(isNightActive ? L("日间", "Day") : L("夜景", "Night"), active: isNightActive) { controller.toggleNightMode() }
                 mattePill(controller.genome.name, active: false) { controller.cyclePresetPet() }
                 Spacer()
-                mattePill(L("打开主面板", "Main Window"), active: true) {
+                mattePill(L("打开主面板", "Open App"), active: true) {
                     detailPanel.hideImmediate()
                     controller.bringOrOpenMainWindow {
                         openWindow(id: "main-panel")
@@ -2930,6 +2937,7 @@ struct PawStatMacApp: App {
                 #if DEBUG
                 .onAppear {
                     LiveAppSelfTestRunner.runIfRequested(controller: controller)
+                    ReadmeScreenshotExporter.runIfRequested(controller: controller)
                 }
                 #endif
         }

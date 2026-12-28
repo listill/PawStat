@@ -16,6 +16,10 @@
   <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
+<p align="center">
+  <img src="./docs/screenshots/cozy-room.png" alt="PawStat Cozy 2.5D Pixel Room" width="100%" />
+</p>
+
 ---
 
 ## Overview
@@ -23,6 +27,27 @@
 PawStat is a native Swift menu bar monitor paired with a 2.5D pixel pet that reacts to what your Mac is actually doing.
 
 Everything runs locally with no `sudo`, no Electron, and no cloud account. Rendering and high-frequency updates pause automatically when the popover and control window are closed. Built-in English and Simplified Chinese UI can be switched live in Settings.
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="./docs/screenshots/menubar-cascade.png" alt="PawStat Menu Bar Strip & 3-Level Cascading Hardware Inspector" width="100%" />
+</p>
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/hardware-details.png" alt="PawStat Hardware Telemetry Dashboard" width="100%" />
+      <p align="center"><sub><b>Hardware Telemetry</b> — CPU/GPU curves, unified memory, SMC sensors &amp; fan curves</sub></p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/pet-workshop.png" alt="PawStat Pet Workshop & On-Device Photo Studio" width="100%" />
+      <p align="center"><sub><b>Pet Workshop</b> — 14 presets, appearance editor &amp; on-device Vision photo matching</sub></p>
+    </td>
+  </tr>
+</table>
 
 ---
 
