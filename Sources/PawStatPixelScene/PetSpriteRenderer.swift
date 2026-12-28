@@ -1656,7 +1656,6 @@ public enum PetSpriteRenderer {
         let pawCol = genome.markings.whitePaws ? "#faf7f2" : fur
         let isDog = genome.species == .dog
         let blink = (tick % 96) > 91
-        let visorDrop = director.blend.visorDrop
         let hatDrop = director.blend.hatDrop
         let headphonesDrop = director.blend.headphonesDrop
         let sq = squashOffsets(director)
@@ -2121,7 +2120,8 @@ public enum PetSpriteRenderer {
 
             var h = HeadOptions()
             h.expression = bh == "thinking_chin" ? .squint : .normal
-            h.visorDrop = visorDrop
+            h.blink = (bh != "thinking_chin" && (tick % 78) > 74)
+            h.visorDrop = 0
             h.headphonesDrop = headphonesDrop
             h.lookDx = lookDx
             h.lookDy = lookDy

@@ -113,7 +113,10 @@ final class PawStatCoreTests: XCTestCase {
         XCTAssertGreaterThan(director.blend.coding, 0.9)
     }
 
-    func testPixelRendererAllStatesAndDutyBadge() {
+    func testPixelRendererAllStatesAndDutyBadge() throws {
+        if let exportDir = ProcessInfo.processInfo.environment["PAWSTAT_EXPORT_ICONSET"], !exportDir.isEmpty {
+            try DutyBadgeRenderer.exportMacOSAppIconSet(to: URL(fileURLWithPath: exportDir), genome: .orangeCat, state: .idle)
+        }
         let renderer = PixelCanvasRenderer()
         let cpuHist = Array(repeating: 42.0, count: 60)
         let gpuHist = Array(repeating: 28.0, count: 60)
@@ -1142,7 +1145,8 @@ final class PawStatCoreTests: XCTestCase {
         // 8. Composable Music / Vinyl + Pet Headphones combo works alongside .aiCoding and relaxing zones!
         var comboDirector = PetDirector(initialState: .aiCoding, species: .cat)
         for _ in 0..<40 { comboDirector.step(nightMode: false, musicActive: true) }
-        XCTAssertGreaterThan(comboDirector.blend.visorDrop, 0.85, "Pet keeps coding visor during .aiCoding")
+        XCTAssertGreaterThan(comboDirector.blend.coding, 0.85, "Pet keeps coding animation blend during .aiCoding")
+        XCTAssertLessThan(comboDirector.blend.visorDrop, 0.05, "Pet keeps cute eyes uncovered during .aiCoding unless eyewear is explicitly equipped")
         XCTAssertGreaterThan(comboDirector.blend.headphonesDrop, 0.85, "Pet ALSO puts on headphones when vinyl/music is active!")
 
         comboDirector.jumpToZone(.windowsill)

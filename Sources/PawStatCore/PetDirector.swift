@@ -933,7 +933,8 @@ public struct PetDirector: Sendable {
             && !isPickedUp
             && !isForceSleeping
         let wantsHeadphones = (musicActive || currentState == .musicPlaying) && canWearHeadphones
-        blend.visorDrop = Self.lerp(blend.visorDrop, (currentState == .aiCoding && phase == .active && !suppressingWorkProps) ? 1 : 0, 0.16)
+        // Keep pet's cute eyes uncovered during AI Coding (eyewear is only shown if explicitly equipped in Workshop)
+        blend.visorDrop = Self.lerp(blend.visorDrop, 0, 0.16)
         blend.hatDrop = Self.lerp(blend.hatDrop, (currentState == .heavyBuild && phase == .active && !suppressingWorkProps) ? 1 : 0, 0.16)
         blend.headphonesDrop = Self.lerp(blend.headphonesDrop, wantsHeadphones ? 1 : 0, 0.16)
 

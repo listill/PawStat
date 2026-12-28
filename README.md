@@ -42,7 +42,15 @@ Everything runs locally with no `sudo`, no Electron, and no cloud account. Rende
 
 Requires **macOS 14.0+** (built primarily for Apple Silicon).
 
-### Option 1: Download from Releases
+### Option 1: Homebrew (Recommended)
+
+```bash
+brew install --cask --no-quarantine listill/tap/pawstat
+```
+
+> `--no-quarantine` skips the first-launch Gatekeeper prompt for ad-hoc signed open-source builds. If you install without that flag, run `xattr -cr /Applications/PawStat.app` once.
+
+### Option 2: Download from Releases
 
 1. Download the latest `PawStat-<version>-arm64.dmg` from [Releases](https://github.com/listill/PawStat/releases).
 2. Drag `PawStat.app` into `/Applications`.
@@ -54,7 +62,7 @@ xattr -cr /Applications/PawStat.app
 
 Alternatively, open **System Settings → Privacy & Security** and click **Open Anyway**.
 
-### Option 2: Build from Source
+### Option 3: Build from Source
 
 Requires **Xcode 16+ / Swift 6.0+**.
 

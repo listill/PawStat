@@ -42,7 +42,15 @@ PawStat 是一款原生 Swift 开发的 macOS 菜单栏硬件监控工具，搭�
 
 系统要求：**macOS 14.0+**（主要面向 Apple Silicon）。
 
-### 方式一：从 Releases 下载
+### 方式一：通过 Homebrew 安装（推荐）
+
+```bash
+brew install --cask --no-quarantine listill/tap/pawstat
+```
+
+> `--no-quarantine` 可为开源自签名版本跳过首次启动的 Gatekeeper 拦截提示；如果未加该参数，安装后执行一次 `xattr -cr /Applications/PawStat.app` 即可。
+
+### 方式二：从 Releases 下载
 
 1. 前往 [Releases](https://github.com/listill/PawStat/releases) 下载最新的 `PawStat-<version>-arm64.dmg`。
 2. 打开镜像，将 `PawStat.app` 拖入 `/Applications`。
@@ -54,7 +62,7 @@ xattr -cr /Applications/PawStat.app
 
 也可以前往 **系统设置 → 隐私与安全性** 点击 **仍要打开**。
 
-### 方式二：从源码编译
+### 方式三：从源码编译
 
 需要 **Xcode 16+ / Swift 6.0+**。
 

@@ -1251,7 +1251,7 @@ public enum ShopPixelRenderer {
                 lookUp: isLookUp,
                 blink: isBlink,
                 flip: flipHead,
-                visor: effectiveAction == .aiCoding,
+                visor: false,
                 glowEyes: effectiveAction == .localLLM,
                 hardHat: effectiveAction == .heavyBuild,
                 icePack: effectiveAction == .overheatAlert

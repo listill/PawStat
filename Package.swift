@@ -40,6 +40,7 @@ let package = Package(
             dependencies: ["PawStatCore"],
             linkerSettings: [
                 .linkedFramework("IOSurface", .when(platforms: [.macOS])),
+                .linkedFramework("ImageIO"),
                 .linkedFramework("SwiftUI")
             ]
         ),

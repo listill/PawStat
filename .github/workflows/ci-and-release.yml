@@ -39,3 +39,4 @@ jobs:
           generate_release_notes: true
           files: |
             dist/PawStat-*.dmg
+            dist/SHA256SUMS.txt

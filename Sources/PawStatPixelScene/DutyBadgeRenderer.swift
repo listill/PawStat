@@ -1,6 +1,8 @@
 import Foundation
 import CoreGraphics
 import CoreText
+import ImageIO
+import UniformTypeIdentifiers
 import SwiftUI
 import PawStatCore
 
@@ -233,8 +235,8 @@ public enum DutyBadgeRenderer {
             buf.blendRect(21, 18, 3, 2, hex: "#f9a8b8", alpha: 0.72)
         }
 
-        // 5. Sparkling Kawaii Chibi Eyes (Slightly lower & wider for maximum baby-cute appeal!)
-        let useVisor = state == .aiCoding || genome.accessories.eyewear == .cyberVisor
+        // 5. Sparkling Kawaii Chibi Eyes (Keep eyes visible during AI Coding unless user explicitly equipped Cyber Visor!)
+        let useVisor = genome.accessories.eyewear == .cyberVisor
         if useVisor {
             buf.fillRect(8, 14, 16, 4, hex: "#141926")
             buf.fillRect(9, 15, 6, 2, hex: genome.accessories.cyberVisorColor)
@@ -674,5 +676,36 @@ public enum DutyBadgeRenderer {
     /// matching macOS Big Sur – Tahoe system App Icons pixel-for-pixel.
     private static func makeContinuousSquirclePath(in rect: CGRect, cornerRadius r: CGFloat) -> CGPath {
         RoundedRectangle(cornerRadius: r, style: .continuous).path(in: rect).cgPath
+    }
+
+    /// Exports a complete macOS `.iconset` directory (16×16 through 1024×1024) ready for `iconutil -c icns`.
+    public static func exportMacOSAppIconSet(
+        to iconsetURL: URL,
+        genome: PetGenome = .orangeCat,
+        state: PetActivityState = .idle
+    ) throws {
+        try FileManager.default.createDirectory(at: iconsetURL, withIntermediateDirectories: true)
+        let specs: [(name: String, px: Int)] = [
+            ("icon_16x16.png", 16),
+            ("icon_16x16@2x.png", 32),
+            ("icon_32x32.png", 32),
+            ("icon_32x32@2x.png", 64),
+            ("icon_128x128.png", 128),
+            ("icon_128x128@2x.png", 256),
+            ("icon_256x256.png", 256),
+            ("icon_256x256@2x.png", 512),
+            ("icon_512x512.png", 512),
+            ("icon_512x512@2x.png", 1024)
+        ]
+        for spec in specs {
+            guard let img = renderMacOSAppIconCGImage(genome: genome, state: state, pixelSize: spec.px) else {
+                continue
+            }
+            let outURL = iconsetURL.appendingPathComponent(spec.name)
+            if let dest = CGImageDestinationCreateWithURL(outURL as CFURL, UTType.png.identifier as CFString, 1, nil) {
+                CGImageDestinationAddImage(dest, img, nil)
+                CGImageDestinationFinalize(dest)
+            }
+        }
     }
 }

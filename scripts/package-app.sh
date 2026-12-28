@@ -31,6 +31,12 @@ cp "${BIN_PATH}" "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
 chmod +x "${APP_BUNDLE}/Contents/MacOS/${APP_NAME}"
 printf "APPL????" > "${APP_BUNDLE}/Contents/PkgInfo"
 
+ICON_PLIST_ENTRY=""
+if [[ -f "${ROOT_DIR}/Resources/AppIcon.icns" ]]; then
+  cp "${ROOT_DIR}/Resources/AppIcon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
+  ICON_PLIST_ENTRY=$'\t<key>CFBundleIconFile</key>\n\t<string>AppIcon</string>'
+fi
+
 cat > "${APP_BUNDLE}/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -47,6 +53,7 @@ cat > "${APP_BUNDLE}/Contents/Info.plist" <<PLIST
 	<string>${APP_NAME}</string>
 	<key>CFBundleExecutable</key>
 	<string>${APP_NAME}</string>
+${ICON_PLIST_ENTRY}
 	<key>CFBundleIdentifier</key>
 	<string>${BUNDLE_ID}</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -95,7 +102,9 @@ if [[ "${SKIP_DMG:-0}" != "1" ]]; then
     sleep 2
   done
   rm -rf "${DMG_STAGING}"
+  (cd "${DIST_DIR}" && shasum -a 256 "$(basename "${DMG_PATH}")" > SHA256SUMS.txt)
   echo "==> Created: ${DMG_PATH}"
+  cat "${DIST_DIR}/SHA256SUMS.txt"
 fi
 
 echo "==> Done: ${APP_BUNDLE}"
