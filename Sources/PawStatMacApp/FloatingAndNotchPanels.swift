@@ -1082,23 +1082,48 @@ final class GuardianBannerController {
 
     /// Strict guard: NEVER touches `UNUserNotificationCenter.current()` when running as a bare SwiftPM executable,
     /// avoiding macOS runtime assertion crash while seamlessly delivering native notifications in `.app` bundles.
+    /// Runs completely `nonisolated` via Swift async `UNUserNotificationCenter` APIs so `usernoted`'s background
+    /// XPC callback NEVER hits a Swift 6 `@MainActor` executor assertion (`SIGTRAP`).
     private func postSystemNotificationIfAppBundle(event: GuardianAlertEvent) {
         guard Bundle.main.bundleURL.pathExtension == "app",
               let bundleId = Bundle.main.bundleIdentifier,
               !bundleId.isEmpty else {
             return
         }
-        let center = UNUserNotificationCenter.current()
-        if !hasRequestedSystemAuth {
-            hasRequestedSystemAuth = true
-            center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        let shouldRequestAuth = !hasRequestedSystemAuth
+        hasRequestedSystemAuth = true
+        let eventId = event.id
+        let title = event.title
+        let body = event.message
+        Self.deliverSystemNotificationDetached(
+            id: eventId,
+            title: title,
+            body: body,
+            allowPromptIfNotDetermined: shouldRequestAuth
+        )
+    }
+
+    private nonisolated static func deliverSystemNotificationDetached(
+        id: String,
+        title: String,
+        body: String,
+        allowPromptIfNotDetermined: Bool
+    ) {
+        Task.detached(priority: .utility) {
+            let center = UNUserNotificationCenter.current()
+            let settings = await center.notificationSettings()
+            var authorized = (settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional)
+            if settings.authorizationStatus == .notDetermined && allowPromptIfNotDetermined {
+                authorized = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+            }
+            guard authorized else { return }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+            let req = UNNotificationRequest(identifier: id, content: content, trigger: nil)
+            try? await center.add(req)
         }
-        let content = UNMutableNotificationContent()
-        content.title = event.title
-        content.body = event.message
-        content.sound = .default
-        let req = UNNotificationRequest(identifier: event.id, content: content, trigger: nil)
-        center.add(req, withCompletionHandler: nil)
     }
 
     private func showPixelBanner(event: GuardianAlertEvent, petName: String) {

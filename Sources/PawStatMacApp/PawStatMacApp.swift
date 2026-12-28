@@ -2539,8 +2539,12 @@ enum PawStatAboutPresenter {
     static var appSubtitle: String {
         L("Mac 硬件监控与像素桌搭宠物", "Hardware Monitor & Pixel Pet for Mac")
     }
-    static let shortVersion = "0.9.5"
-    static let buildNumber = "2026.12"
+    static var shortVersion: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.1.1"
+    }
+    static var buildNumber: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "1"
+    }
     static let developerName = "listill"
     static let websiteDisplay = "github.com/listill/PawStat"
     static let websiteURL = URL(string: "https://github.com/listill/PawStat")!
@@ -2614,6 +2618,7 @@ enum PawStatAboutPresenter {
 @MainActor
 final class PawStatAppDelegate: NSObject, NSApplicationDelegate {
     private static var allowFullTermination: Bool = false
+    static weak var sharedController: AppController?
     nonisolated(unsafe) private var windowCloseObserver: NSObjectProtocol?
     nonisolated(unsafe) private var powerOffObserver: NSObjectProtocol?
 
@@ -2694,6 +2699,15 @@ final class PawStatAppDelegate: NSObject, NSApplicationDelegate {
         if let token = powerOffObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(token)
         }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            Self.sharedController?.openMainControlWindow()
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        return true
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -2928,7 +2942,13 @@ enum LiveAppSelfTestRunner {
 struct PawStatMacApp: App {
     @NSApplicationDelegateAdaptor(PawStatAppDelegate.self) private var appDelegate
     // Non-observed reference in `App.body` so 1Hz telemetry NEVER triggers full Scene re-evaluation!
-    private let controller = AppController()
+    private let controller: AppController
+
+    init() {
+        let ctrl = AppController()
+        self.controller = ctrl
+        PawStatAppDelegate.sharedController = ctrl
+    }
 
     var body: some Scene {
         // 1. Single-Instance Primary Control Panel Window (macOS 13+ Window scene prevents duplicate stacked windows)

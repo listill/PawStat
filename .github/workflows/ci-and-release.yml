@@ -28,9 +28,10 @@ jobs:
       - name: Package PawStat.app & DMG
         env:
           VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '0.0.0-dev' }}
+          BUILD_NUMBER: ${{ github.run_number }}
         run: |
           chmod +x scripts/package-app.sh
-          VERSION="${VERSION#v}" ./scripts/package-app.sh
+          VERSION="${VERSION#v}" BUILD_NUMBER="${BUILD_NUMBER}" ./scripts/package-app.sh
 
       - name: Upload Release Artifacts
         if: startsWith(github.ref, 'refs/tags/v')

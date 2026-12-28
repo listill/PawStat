@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="PawStat"
 BUNDLE_ID="app.pawstat.mac"
-VERSION="${VERSION:-1.0.0}"
+VERSION="${VERSION:-0.1.1}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
 ARCH="$(uname -m)"
 
