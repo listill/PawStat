@@ -11,10 +11,15 @@ import PawStatCore
 /// audio output inspection (`kAudioHardwarePropertyProcessObjectList` + `kAudioProcessPropertyIsRunningOutput`),
 /// IOKit Power Management Assertions (`IOPMCopyAssertionsByProcess`), and active process fallback.
 public struct MediaCollector: Sendable {
-    private struct MusicAppRule {
+    private struct MusicAppRule: Sendable {
         let bundleHints: [String]
-        let displayName: String
+        let displayNameZh: String
+        let displayNameEn: String
         let processKeywords: [String]
+
+        var displayName: String {
+            L(displayNameZh, displayNameEn)
+        }
     }
 
     private struct VideoAppRule {
@@ -23,19 +28,19 @@ public struct MediaCollector: Sendable {
     }
 
     private static let musicRules: [MusicAppRule] = [
-        MusicAppRule(bundleHints: ["com.apple.music"], displayName: "Apple Music", processKeywords: ["apple music", "/music.app"]),
-        MusicAppRule(bundleHints: ["com.spotify.client", "spotify"], displayName: "Spotify", processKeywords: ["spotify"]),
-        MusicAppRule(bundleHints: ["com.netease.163music", "163music"], displayName: "网易云音乐", processKeywords: ["neteasemusic", "163music", "网易云"]),
-        MusicAppRule(bundleHints: ["com.tencent.qqmusicmac", "qqmusic"], displayName: "QQ 音乐", processKeywords: ["qqmusic", "qq 音乐"]),
-        MusicAppRule(bundleHints: ["kugou"], displayName: "酷狗音乐", processKeywords: ["kugou", "酷狗"]),
-        MusicAppRule(bundleHints: ["kuwo"], displayName: "酷我音乐", processKeywords: ["kuwo", "酷我"]),
-        MusicAppRule(bundleHints: ["yesplaymusic"], displayName: "YesPlayMusic", processKeywords: ["yesplaymusic"]),
-        MusicAppRule(bundleHints: ["lx-music", "lxmusic"], displayName: "洛雪音乐", processKeywords: ["lx-music", "lxmusic", "洛雪"]),
-        MusicAppRule(bundleHints: ["cider"], displayName: "Cider", processKeywords: ["/cider.app", "cider"]),
-        MusicAppRule(bundleHints: ["tidal"], displayName: "TIDAL", processKeywords: ["tidal"]),
-        MusicAppRule(bundleHints: ["splayer"], displayName: "SPlayer", processKeywords: ["splayer"]),
-        MusicAppRule(bundleHints: ["audirvana"], displayName: "Audirvana", processKeywords: ["audirvana"]),
-        MusicAppRule(bundleHints: ["foobar"], displayName: "foobar2000", processKeywords: ["foobar2000", "foobar"])
+        MusicAppRule(bundleHints: ["com.apple.music"], displayNameZh: "Apple Music", displayNameEn: "Apple Music", processKeywords: ["apple music", "/music.app"]),
+        MusicAppRule(bundleHints: ["com.spotify.client", "spotify"], displayNameZh: "Spotify", displayNameEn: "Spotify", processKeywords: ["spotify"]),
+        MusicAppRule(bundleHints: ["com.netease.163music", "163music"], displayNameZh: "网易云音乐", displayNameEn: "NetEase Music", processKeywords: ["neteasemusic", "163music", "网易云"]),
+        MusicAppRule(bundleHints: ["com.tencent.qqmusicmac", "qqmusic"], displayNameZh: "QQ 音乐", displayNameEn: "QQ Music", processKeywords: ["qqmusic", "qq 音乐"]),
+        MusicAppRule(bundleHints: ["kugou"], displayNameZh: "酷狗音乐", displayNameEn: "KuGou Music", processKeywords: ["kugou", "酷狗"]),
+        MusicAppRule(bundleHints: ["kuwo"], displayNameZh: "酷我音乐", displayNameEn: "KuWo Music", processKeywords: ["kuwo", "酷我"]),
+        MusicAppRule(bundleHints: ["yesplaymusic"], displayNameZh: "YesPlayMusic", displayNameEn: "YesPlayMusic", processKeywords: ["yesplaymusic"]),
+        MusicAppRule(bundleHints: ["lx-music", "lxmusic"], displayNameZh: "洛雪音乐", displayNameEn: "LX Music", processKeywords: ["lx-music", "lxmusic", "洛雪"]),
+        MusicAppRule(bundleHints: ["cider"], displayNameZh: "Cider", displayNameEn: "Cider", processKeywords: ["/cider.app", "cider"]),
+        MusicAppRule(bundleHints: ["tidal"], displayNameZh: "TIDAL", displayNameEn: "TIDAL", processKeywords: ["tidal"]),
+        MusicAppRule(bundleHints: ["splayer"], displayNameZh: "SPlayer", displayNameEn: "SPlayer", processKeywords: ["splayer"]),
+        MusicAppRule(bundleHints: ["audirvana"], displayNameZh: "Audirvana", displayNameEn: "Audirvana", processKeywords: ["audirvana"]),
+        MusicAppRule(bundleHints: ["foobar"], displayNameZh: "foobar2000", displayNameEn: "foobar2000", processKeywords: ["foobar2000", "foobar"])
     ]
 
     private static let videoAppRules: [VideoAppRule] = [
@@ -72,7 +77,7 @@ public struct MediaCollector: Sendable {
 
     private struct CachedAudioProcessMeta: Sendable {
         let bundleId: String
-        let matchedMusicApp: String?
+        let matchedRule: MusicAppRule?
     }
 
     private final class CoreAudioProcessCache: @unchecked Sendable {
@@ -124,6 +129,10 @@ public struct MediaCollector: Sendable {
 
     /// Pure rule matcher mapping a process bundle identifier and/or executable path to a known Music App display name.
     public static func matchMusicAppName(bundleId: String?, path: String = "") -> String? {
+        matchMusicAppRule(bundleId: bundleId, path: path)?.displayName
+    }
+
+    private static func matchMusicAppRule(bundleId: String?, path: String = "") -> MusicAppRule? {
         let lowerBundle = (bundleId ?? "").lowercased()
         let lowerPath = path.lowercased()
         guard !lowerBundle.isEmpty || !lowerPath.isEmpty else { return nil }
@@ -131,14 +140,14 @@ public struct MediaCollector: Sendable {
         if !lowerBundle.isEmpty {
             for rule in musicRules {
                 if rule.bundleHints.contains(where: { lowerBundle.contains($0) }) {
-                    return rule.displayName
+                    return rule
                 }
             }
         }
         if !lowerPath.isEmpty {
             for rule in musicRules {
                 if rule.processKeywords.contains(where: { lowerPath.contains($0) }) {
-                    return rule.displayName
+                    return rule
                 }
             }
         }
@@ -184,7 +193,7 @@ public struct MediaCollector: Sendable {
         // 1. Highest-precision video detection: exact PID holding an IOKit video display wake lock.
         if let videoApp = Self.detectVideoWakeLockApp(from: assertionsByPid) {
             return (
-                MediaActivity(kind: .video, appName: videoApp, title: "视频播放中", isPlaying: true),
+                MediaActivity(kind: .video, appName: videoApp, title: L("视频播放中", "Playing Video"), isPlaying: true),
                 activeMusicApp
             )
         }
@@ -192,7 +201,7 @@ public struct MediaCollector: Sendable {
         // 2. Authoritative music detection
         if let musicApp = activeMusicApp {
             return (
-                MediaActivity(kind: .music, appName: musicApp, title: "正在播放音乐", isPlaying: true),
+                MediaActivity(kind: .music, appName: musicApp, title: L("正在播放音乐", "Playing Music"), isPlaying: true),
                 musicApp
             )
         }
@@ -205,7 +214,7 @@ public struct MediaCollector: Sendable {
                 let haystack = "\(proc.label) \(proc.executableName)".lowercased()
                 if let rule = Self.videoAppRules.first(where: { r in r.keywords.contains(where: { haystack.contains($0) }) }) {
                     return (
-                        MediaActivity(kind: .video, appName: rule.displayName, title: "音视频播放中", isPlaying: true),
+                        MediaActivity(kind: .video, appName: rule.displayName, title: L("音视频播放中", "Playing Media"), isPlaying: true),
                         nil
                     )
                 }
@@ -309,10 +318,10 @@ public struct MediaCollector: Sendable {
                 continue
             }
 
-            // Fast path: reuse cached (bundleId, matchedMusicApp) for known AudioObjectIDs.
+            // Fast path: reuse cached (bundleId, matchedRule) for known AudioObjectIDs.
             if let cached = audioProcessCache.lookup(obj) {
-                if let matched = cached.matchedMusicApp {
-                    return .available(activeMusicApp: matched)
+                if let matched = cached.matchedRule {
+                    return .available(activeMusicApp: matched.displayName)
                 }
                 continue
             }
@@ -329,23 +338,23 @@ public struct MediaCollector: Sendable {
             }
 
             // Match by bundleId first to avoid PID + proc_pidpath IPC when bundleId already identifies a music player.
-            var matched = matchMusicAppName(bundleId: bundleId, path: "")
+            var matched = matchMusicAppRule(bundleId: bundleId, path: "")
             if matched == nil {
                 var pid: pid_t = 0
                 var pidSize = UInt32(MemoryLayout<pid_t>.stride)
                 if AudioObjectGetPropertyData(obj, &pidAddr, 0, nil, &pidSize, &pid) == noErr, pid > 0 {
                     let path = ProcessCollector.readProcessPath(pid: pid)
-                    matched = matchMusicAppName(bundleId: bundleId, path: path)
+                    matched = matchMusicAppRule(bundleId: bundleId, path: path)
                 }
             }
 
             audioProcessCache.store(
-                CachedAudioProcessMeta(bundleId: bundleId ?? "", matchedMusicApp: matched),
+                CachedAudioProcessMeta(bundleId: bundleId ?? "", matchedRule: matched),
                 for: obj
             )
 
             if let matched {
-                return .available(activeMusicApp: matched)
+                return .available(activeMusicApp: matched.displayName)
             }
         }
 
@@ -477,7 +486,8 @@ public struct MediaCollector: Sendable {
                 let hay = "\(proc.label) \(proc.name)".lowercased()
                 let matches = pids.contains(proc.pid)
                     || rule.processKeywords.contains(where: { hay.contains($0) })
-                    || hay.contains(rule.displayName.lowercased())
+                    || hay.contains(rule.displayNameZh.lowercased())
+                    || hay.contains(rule.displayNameEn.lowercased())
                 return matches ? (acc + proc.cpuPercent) : acc
             }
 

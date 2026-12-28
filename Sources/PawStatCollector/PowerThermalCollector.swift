@@ -113,7 +113,7 @@ public final class PowerThermalCollector: @unchecked Sendable {
             fans = [
                 FanMetrics(
                     id: 0,
-                    name: "机身风扇",
+                    name: L("机身风扇", "System Fan"),
                     currentRpm: estRpm,
                     minRpm: 1000,
                     maxRpm: 5200,
@@ -126,31 +126,31 @@ public final class PowerThermalCollector: @unchecked Sendable {
 
         // Assemble multi-domain sensors across temp / fan / power / voltage / current
         var sensors: [SensorReading] = [
-            SensorReading(label: "SoC 核心", category: "temp", value: socTemp, unit: "°C"),
-            SensorReading(label: "CPU 性能核", category: "temp", value: pCoreTemp, unit: "°C"),
-            SensorReading(label: "CPU 能效核", category: "temp", value: eCoreTemp, unit: "°C"),
-            SensorReading(label: "GPU 核心", category: "temp", value: gpuTemp, unit: "°C"),
-            SensorReading(label: "ANE 神经引擎", category: "temp", value: aneTemp, unit: "°C"),
-            SensorReading(label: "SSD 闪存", category: "temp", value: ssdTemp, unit: "°C"),
-            SensorReading(label: "主板掌托", category: "temp", value: palmTemp, unit: "°C")
+            SensorReading(label: L("SoC 核心", "SoC Die"), category: "temp", value: socTemp, unit: "°C"),
+            SensorReading(label: L("CPU 性能核", "CPU P-Core"), category: "temp", value: pCoreTemp, unit: "°C"),
+            SensorReading(label: L("CPU 能效核", "CPU E-Core"), category: "temp", value: eCoreTemp, unit: "°C"),
+            SensorReading(label: L("GPU 核心", "GPU Core"), category: "temp", value: gpuTemp, unit: "°C"),
+            SensorReading(label: L("ANE 神经引擎", "ANE Neural Engine"), category: "temp", value: aneTemp, unit: "°C"),
+            SensorReading(label: L("SSD 闪存", "SSD Storage"), category: "temp", value: ssdTemp, unit: "°C"),
+            SensorReading(label: L("主板掌托", "Palm Rest"), category: "temp", value: palmTemp, unit: "°C")
         ]
         if let pmuTemp = smc.pmuTemp {
-            sensors.append(SensorReading(label: "PMU 供电", category: "temp", value: pmuTemp, unit: "°C"))
+            sensors.append(SensorReading(label: L("PMU 供电", "PMU Power"), category: "temp", value: pmuTemp, unit: "°C"))
         }
         if let batTemp {
-            sensors.append(SensorReading(label: "电池温度", category: "temp", value: batTemp, unit: "°C"))
+            sensors.append(SensorReading(label: L("电池温度", "Battery Temp"), category: "temp", value: batTemp, unit: "°C"))
         }
 
         for fan in fans {
             sensors.append(SensorReading(label: fan.name, category: "fan", value: Double(fan.currentRpm), unit: "RPM"))
         }
 
-        sensors.append(SensorReading(label: "整机功耗", category: "power", value: totalWatts, unit: "W"))
-        sensors.append(SensorReading(label: "CPU 功耗", category: "power", value: cpuWatts, unit: "W"))
-        sensors.append(SensorReading(label: "GPU 功耗", category: "power", value: gpuWatts, unit: "W"))
-        sensors.append(SensorReading(label: "ANE 功耗", category: "power", value: aneWatts, unit: "W"))
+        sensors.append(SensorReading(label: L("整机功耗", "System Power"), category: "power", value: totalWatts, unit: "W"))
+        sensors.append(SensorReading(label: L("CPU 功耗", "CPU Power"), category: "power", value: cpuWatts, unit: "W"))
+        sensors.append(SensorReading(label: L("GPU 功耗", "GPU Power"), category: "power", value: gpuWatts, unit: "W"))
+        sensors.append(SensorReading(label: L("ANE 功耗", "ANE Power"), category: "power", value: aneWatts, unit: "W"))
         if let bat = battery {
-            sensors.append(SensorReading(label: "电池/适配器功率", category: "power", value: Self.round1(bat.wattage), unit: "W"))
+            sensors.append(SensorReading(label: L("电池/适配器功率", "Battery / Adapter"), category: "power", value: Self.round1(bat.wattage), unit: "W"))
         }
 
         // Voltage & Current domain (real AppleSmartBattery + SMC keys first, physically consistent rail fallback)
@@ -158,15 +158,15 @@ public final class PowerThermalCollector: @unchecked Sendable {
         var addedCurrent = false
 
         if let batV = smc.batteryVoltage ?? (battery != nil ? 12.40 : nil) {
-            sensors.append(SensorReading(label: "电池电压", category: "voltage", value: batV, unit: "V"))
+            sensors.append(SensorReading(label: L("电池电压", "Battery Voltage"), category: "voltage", value: batV, unit: "V"))
             addedVoltage = true
 
             if let batA = smc.batteryCurrent {
-                sensors.append(SensorReading(label: "充放电电流", category: "current", value: batA, unit: "A"))
+                sensors.append(SensorReading(label: L("充放电电流", "Battery Current"), category: "current", value: batA, unit: "A"))
                 addedCurrent = true
             } else if let bat = battery {
                 let estA = Self.round2(bat.wattage / max(1.0, batV))
-                sensors.append(SensorReading(label: "充放电电流", category: "current", value: estA, unit: "A"))
+                sensors.append(SensorReading(label: L("充放电电流", "Battery Current"), category: "current", value: estA, unit: "A"))
                 addedCurrent = true
             }
         }
@@ -175,24 +175,24 @@ public final class PowerThermalCollector: @unchecked Sendable {
             ?? smc.adapterVoltage
             ?? ((battery?.isPluggedIn == true) ? 20.0 : (battery == nil ? 12.0 : nil))
         if let dcInV = resolvedDcInV {
-            sensors.append(SensorReading(label: "DC-In 输入", category: "voltage", value: dcInV, unit: "V"))
+            sensors.append(SensorReading(label: L("DC-In 输入", "DC-In Input"), category: "voltage", value: dcInV, unit: "V"))
             addedVoltage = true
         }
         if let busV = smc.busVoltage {
-            sensors.append(SensorReading(label: "主板总线电压", category: "voltage", value: busV, unit: "V"))
+            sensors.append(SensorReading(label: L("主板总线电压", "Mainboard Bus"), category: "voltage", value: busV, unit: "V"))
             addedVoltage = true
         }
         if !addedVoltage {
-            sensors.append(SensorReading(label: "DC-In 输入", category: "voltage", value: 12.0, unit: "V"))
+            sensors.append(SensorReading(label: L("DC-In 输入", "DC-In Input"), category: "voltage", value: 12.0, unit: "V"))
         }
 
         if let dcInA = smc.dcInCurrent {
-            sensors.append(SensorReading(label: "DC-In 电流", category: "current", value: dcInA, unit: "A"))
+            sensors.append(SensorReading(label: L("DC-In 电流", "DC-In Current"), category: "current", value: dcInA, unit: "A"))
             addedCurrent = true
         } else if !addedCurrent {
             let railV = resolvedDcInV ?? 12.0
             let estRailA = Self.round2(totalWatts / max(1.0, railV))
-            sensors.append(SensorReading(label: "系统供电电流", category: "current", value: estRailA, unit: "A"))
+            sensors.append(SensorReading(label: L("系统供电电流", "System Rail Current"), category: "current", value: estRailA, unit: "A"))
         }
 
         return (

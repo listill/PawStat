@@ -10,13 +10,13 @@ public struct FanControlState: Codable, Sendable, Equatable {
     public var curvePoints: [FanCurvePoint]
     public var writeStatusMessage: String
 
-    public static let defaultState = FanControlState()
+    public static var defaultState: FanControlState { FanControlState() }
 
     public init(
         mode: FanControlMode = .auto,
         manualPercent: Double = 45.0,
         curvePoints: [FanCurvePoint] = FanCurvePreset.balanced.points,
-        writeStatusMessage: String = "系统自动温控"
+        writeStatusMessage: String = L("系统自动温控", "System Auto")
     ) {
         self.mode = mode
         self.manualPercent = min(100.0, max(0.0, manualPercent))
@@ -148,7 +148,7 @@ public final class FanControlEngine: @unchecked Sendable {
             lastAppliedMode = state.mode
             lastWriteTargets.removeAll()
             lock.unlock()
-            return ([], "当前设备无内置风扇（被动散热）", helperReady)
+            return ([], L("当前设备无内置风扇（被动散热）", "No internal fan (passive cooling)"), helperReady)
         }
 
         switch state.mode {
@@ -180,7 +180,7 @@ public final class FanControlEngine: @unchecked Sendable {
                     mode: .auto
                 )
             }
-            return (updated, helperReady ? "Helper 已就绪 · 系统自动温控" : "系统自动温控", helperReady)
+            return (updated, helperReady ? L("Helper 已就绪 · 系统自动温控", "Helper Ready · System Auto") : L("系统自动温控", "System Auto"), helperReady)
 
         case .manual, .curve:
             let pct: Double = switch state.mode {
@@ -280,9 +280,9 @@ public final class FanControlEngine: @unchecked Sendable {
 
             let message: String = switch resolvedStatus {
             case .applied:
-                "Helper 运行中 · 已写入 SMC 实时控速"
+                L("Helper 运行中 · 已写入 SMC 实时控速", "Helper Active · SMC Fan Control Live")
             case .requiresPrivilege, .unsupported:
-                helperReady ? "Helper 已连接 · 正在同步 SMC 转速" : "安装风扇控制 Helper 后立即生效"
+                helperReady ? L("Helper 已连接 · 正在同步 SMC 转速", "Helper Connected · Syncing SMC Speed") : L("安装风扇控制 Helper 后立即生效", "Install Fan Helper to apply immediately")
             }
 
             return (updatedFans, message, helperReady)

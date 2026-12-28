@@ -5,11 +5,19 @@ import PawStatCore
 import PawStatPixelScene
 
 enum CareerSubTab: String, CaseIterable, Identifiable {
-    case shopAndTheme = "暖屋像素杂货铺"
-    case badgeWall = "像素勋章墙"
-    case dutyDiary = "值班回忆日记"
+    case shopAndTheme = "shopAndTheme"
+    case badgeWall = "badgeWall"
+    case dutyDiary = "dutyDiary"
 
     var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .shopAndTheme: return L("暖屋像素杂货铺", "Cozy Pixel Shop")
+        case .badgeWall: return L("像素勋章墙", "Badge Wall")
+        case .dutyDiary: return L("值班回忆日记", "Duty Diary")
+        }
+    }
 
     var symbol: String {
         switch self {
@@ -41,7 +49,7 @@ private enum PendingShopPurchase: Identifiable {
     var categoryBadge: String {
         switch self {
         case .decor(let item): return item.slot.displayName
-        case .theme: return "空间主题"
+        case .theme: return L("空间主题", "Room Theme")
         }
     }
 
@@ -50,12 +58,12 @@ private enum PendingShopPurchase: Identifiable {
         case .decor(let item): return item.description
         case .theme(let roomTheme):
             switch roomTheme {
-            case .nordicWarm: return "蜂蜜橡木地板与暖奶油墙面的阳光书房"
-            case .matchaTea: return "清新抹茶墙面与日式纸障的治愈茶室"
-            case .sunsetLoft: return "橘红暮色与落日暖影交织的阁楼空间"
-            case .midnightDesk: return "深邃静谧的深夜台灯专注工作台"
-            case .retroStudio: return "90 年代暖红砖墙与复古柚木创意工作室"
-            case .orbitalDeck: return "弧形全景星空舷窗与环星球的深空轨道站"
+            case .nordicWarm: return L("蜂蜜橡木地板与暖奶油墙面的阳光书房", "Sunlit study with honey oak floors & warm cream walls")
+            case .matchaTea: return L("清新抹茶墙面与日式纸障的治愈茶室", "Soothing tea room with matcha walls & shoji screens")
+            case .sunsetLoft: return L("橘红暮色与落日暖影交织的阁楼空间", "Loft bathed in tangerine twilight & golden sunset shadows")
+            case .midnightDesk: return L("深邃静谧的深夜台灯专注工作台", "Quiet late-night focus desk under a warm lamp")
+            case .retroStudio: return L("90 年代暖红砖墙与复古柚木创意工作室", "90s creative studio with warm red brick & vintage teak")
+            case .orbitalDeck: return L("弧形全景星空舷窗与环星球的深空轨道站", "Deep-space orbital deck with panoramic starfield viewport")
             }
         }
     }
@@ -150,13 +158,23 @@ private enum BadgePixelAssetCache {
 }
 
 private enum DiaryFilterKind: String, CaseIterable, Identifiable {
-    case all = "全部"
-    case badge = "勋章"
-    case interaction = "互动"
-    case shop = "桌搭"
-    case welcome = "重逢"
+    case all = "all"
+    case badge = "badge"
+    case interaction = "interaction"
+    case shop = "shop"
+    case welcome = "welcome"
 
     var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .all: return L("全部", "All")
+        case .badge: return L("勋章", "Badges")
+        case .interaction: return L("互动", "Play")
+        case .shop: return L("桌搭", "Decor")
+        case .welcome: return L("重逢", "Reunion")
+        }
+    }
 
     func matches(_ entry: DutyLogEntry) -> Bool {
         switch self {
@@ -165,6 +183,47 @@ private enum DiaryFilterKind: String, CaseIterable, Identifiable {
         case .interaction: return entry.category == .interaction || entry.category == .duty
         case .shop: return entry.category == .shop
         case .welcome: return entry.category == .welcome
+        }
+    }
+}
+
+private enum ShopkeeperMessage {
+    case welcome
+    case purchased(PendingShopPurchase)
+    case cancelled
+    case switchedTheme(RoomTheme)
+    case hoverThemeCurrent(RoomTheme)
+    case hoverThemeOwned(RoomTheme)
+    case hoverThemeLocked(RoomTheme)
+    case equippedDecor(RoomDecorItem)
+    case hoverDecorEquipped(RoomDecorItem)
+    case hoverDecorOwned(RoomDecorItem)
+    case hoverDecorLocked(RoomDecorItem)
+
+    var text: String {
+        switch self {
+        case .welcome:
+            return L("欢迎光临暖屋杂货铺！挑件喜欢的摆件带回家吧～", "Welcome to the Cozy Pixel Shop! Pick a favorite item to bring home~")
+        case .purchased(let target):
+            return L("谢谢惠顾！已消费 \(target.cost) 鱼干换回「\(target.name)」，马上帮你摆进暖屋啦～", "Thank you! Spent \(target.cost) Fish Coins for \"\(target.name)\" — placing it in your cozy room now~")
+        case .cancelled:
+            return L("慢慢挑不着急，多陪伴和互动就能攒够小鱼干随时再来逛～", "No rush! Hang out and play to earn more Fish Coins anytime~")
+        case .switchedTheme(let rt):
+            return L("已经切换到「\(rt.displayName)」啦，快回温馨小屋看看新装潢！", "Switched to \"\(rt.displayName)\"! Head back to your Cozy Room to admire the new look!")
+        case .hoverThemeCurrent(let rt):
+            return L("当前正是「\(rt.displayName)」主题，随时可以搭配不同桌搭摆件哦！", "\"\(rt.displayName)\" is currently active — mix and match with any desk decor!")
+        case .hoverThemeOwned(let rt):
+            return L("「\(rt.displayName)」已拥有，点击就能一键换装！", "You already own \"\(rt.displayName)\" — click to apply it right away!")
+        case .hoverThemeLocked(let rt):
+            return L("「\(rt.displayName)」超有氛围感！点击看看确认账单吧～", "\"\(rt.displayName)\" has such great vibes! Click to preview the checkout receipt~")
+        case .equippedDecor(let item):
+            return L("已经把「\(item.name)」摆放到\(item.slot.displayName)啦，超搭！", "Placed \"\(item.name)\" on \(item.slot.displayName) — looks amazing!")
+        case .hoverDecorEquipped(let item):
+            return L("「\(item.name)」正摆在你的\(item.slot.displayName)上呢～", "\"\(item.name)\" is currently displayed on your \(item.slot.displayName)~")
+        case .hoverDecorOwned(let item):
+            return L("这件「\(item.name)」已经买过啦，点一下就能摆上桌面！", "You already own \"\(item.name)\" — click to place it in your room!")
+        case .hoverDecorLocked(let item):
+            return L("「\(item.name)」摆在\(item.slot.displayName)一定超好看，要带它回家吗？", "\"\(item.name)\" would look adorable on \(item.slot.displayName) — want to bring it home?")
         }
     }
 }
@@ -178,7 +237,7 @@ struct PetCareerHubView: View {
 
     @State private var diaryFilter: DiaryFilterKind = .all
     @State private var pendingPurchase: PendingShopPurchase? = nil
-    @State private var shopkeeperLine: String = "欢迎光临暖屋杂货铺！挑件喜欢的摆件带回家吧～"
+    @State private var shopkeeperMessage: ShopkeeperMessage = .welcome
 
     private static let diaryTimeFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -187,6 +246,7 @@ struct PetCareerHubView: View {
     }()
 
     var body: some View {
+        let _ = controller.appLanguage
         let life = controller.petLife
 
         ScrollView {
@@ -214,7 +274,7 @@ struct PetCareerHubView: View {
                                     Image(systemName: tab.symbol)
                                         .font(.system(size: 11.5, weight: active ? .bold : .semibold))
                                         .foregroundStyle(active ? Color(hex: 0xD97706) : subInactiveText)
-                                    Text("\(tab.rawValue)\(badgeCountSuffix)")
+                                    Text("\(tab.displayName)\(badgeCountSuffix)")
                                         .font(.system(size: 12, weight: active ? .bold : .semibold))
                                         .lineLimit(1)
                                 }
@@ -265,7 +325,7 @@ struct PetCareerHubView: View {
                                 .font(.system(size: 11))
                                 .foregroundStyle(theme.accentAmber)
                         }
-                        Text("鱼干余额 \(life.pawCoins)")
+                        Text(L("鱼干余额 \(life.pawCoins)", "\(life.pawCoins) Fish Coins"))
                             .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                             .foregroundStyle(subActiveText)
                             .monospacedDigit()
@@ -302,11 +362,11 @@ struct PetCareerHubView: View {
                 target: target,
                 controller: controller,
                 theme: theme,
-                onConfirmed: { purchasedName, spentCost in
-                    shopkeeperLine = "谢谢惠顾！已消费 \(spentCost) 鱼干换回「\(purchasedName)」，马上帮你摆进暖屋啦～"
+                onConfirmed: { purchasedTarget in
+                    shopkeeperMessage = .purchased(purchasedTarget)
                 },
                 onCancelled: {
-                    shopkeeperLine = "慢慢挑不着急，多陪伴和互动就能攒够小鱼干随时再来逛～"
+                    shopkeeperMessage = .cancelled
                 }
             )
         }
@@ -372,7 +432,7 @@ struct PetCareerHubView: View {
 
                     // Compute XP Bar
                     HStack(spacing: 10) {
-                        Text("算力经验")
+                        Text(L("算力经验", "Compute XP"))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(heroTextSecondary)
                         PixelSegmentBar(
@@ -392,10 +452,10 @@ struct PetCareerHubView: View {
 
                     // Summary KPI Chips
                     HStack(spacing: 10) {
-                        miniStatChip("陪伴", "\(life.totalCompanionMinutes) 分钟")
-                        miniStatChip("AI 编程", "\(life.aiCodingMinutes) 分钟")
-                        miniStatChip("互动", "\(totalInteractions) 次")
-                        miniStatChip("勋章", "\(life.unlockedBadgeIds.count) / \(PawBadgeDefinition.allBadges.count)")
+                        miniStatChip(L("陪伴", "Together"), L("\(life.totalCompanionMinutes) 分钟", "\(life.totalCompanionMinutes)m"))
+                        miniStatChip(L("AI 编程", "AI Coding"), L("\(life.aiCodingMinutes) 分钟", "\(life.aiCodingMinutes)m"))
+                        miniStatChip(L("互动", "Play"), L("\(totalInteractions) 次", "\(totalInteractions)"))
+                        miniStatChip(L("勋章", "Badges"), "\(life.unlockedBadgeIds.count) / \(PawBadgeDefinition.allBadges.count)")
                     }
                 }
 
@@ -416,7 +476,7 @@ struct PetCareerHubView: View {
                                 Image(systemName: "doc.richtext")
                                     .font(.system(size: 12.5, weight: .bold))
                             }
-                            Text("生成像素每周值班报")
+                            Text(L("生成像素每周值班报", "Weekly Pixel Report"))
                                 .font(.system(size: 12.5, weight: .bold))
                         }
                         .foregroundStyle(Color(hex: 0x3B2314))
@@ -450,7 +510,7 @@ struct PetCareerHubView: View {
                             Image(systemName: "calendar.badge.clock")
                                 .font(.system(size: 11.5, weight: .bold))
                                 .foregroundStyle(Color(hex: 0xFCD34D))
-                            Text("30 天月度战绩长图")
+                            Text(L("30 天月度战绩长图", "30-Day Monthly Poster"))
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundStyle(Color(hex: 0xFEF3C7))
                         }
@@ -485,10 +545,10 @@ struct PetCareerHubView: View {
 
             // 4-Stat Anti-Anxiety Status Bars (Zero Circular Rings!)
             HStack(spacing: 12) {
-                fourStatTile(label: "心情", value: life.mood, color: theme.accentGreen)
-                fourStatTile(label: "精力", value: life.energy, color: theme.accentAmber)
-                fourStatTile(label: "专注", value: life.focus, color: theme.accentBlue)
-                fourStatTile(label: "亲密度", value: life.bond, color: Color(hex: 0xEC4899))
+                fourStatTile(label: L("心情", "Mood"), value: life.mood, color: theme.accentGreen)
+                fourStatTile(label: L("精力", "Energy"), value: life.energy, color: theme.accentAmber)
+                fourStatTile(label: L("专注", "Focus"), value: life.focus, color: theme.accentBlue)
+                fourStatTile(label: L("亲密度", "Bond"), value: life.bond, color: Color(hex: 0xEC4899))
             }
         }
         .padding(18)
@@ -596,7 +656,7 @@ struct PetCareerHubView: View {
                     HStack(spacing: 14) {
                         // Left: Wooden Signboard
                         HStack(spacing: 7) {
-                            Text("暖屋像素杂货铺")
+                            Text(L("暖屋像素杂货铺", "Cozy Pixel Shop"))
                                 .font(.system(size: 15.5, weight: .bold))
                                 .foregroundStyle(Color(hex: 0xFEF3C7))
                             Text("PAW SHOP")
@@ -627,7 +687,7 @@ struct PetCareerHubView: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(shopWoodBorder, lineWidth: 1.5))
                                 }
-                                Text("值班店长")
+                                Text(L("值班店长", "Shopkeep"))
                                     .font(.system(size: 8.5, weight: .bold))
                                     .foregroundStyle(Color(hex: 0xFEF3C7))
                                     .padding(.horizontal, 5)
@@ -639,10 +699,10 @@ struct PetCareerHubView: View {
                             .padding(.bottom, 3)
 
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("\(controller.genome.name) 店长说：")
+                                Text(L("\(controller.genome.name) 店长说：", "Shopkeep \(controller.genome.name):"))
                                     .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(theme.isDark ? Color(hex: 0xE7C8A6) : Color(hex: 0x8A5A36))
-                                Text(shopkeeperLine)
+                                Text(shopkeeperMessage.text)
                                     .font(.system(size: 11.5, weight: .medium))
                                     .foregroundStyle(theme.textPrimary)
                                     .lineLimit(2)
@@ -665,10 +725,10 @@ struct PetCareerHubView: View {
                                     .frame(width: 22, height: 22)
                             }
                             VStack(alignment: .leading, spacing: 1) {
-                                Text("我的小鱼干")
+                                Text(L("我的小鱼干", "Fish Coins"))
                                     .font(.system(size: 9.5, weight: .medium))
                                     .foregroundStyle(Color(hex: 0xE7D5C0))
-                                Text("\(life.pawCoins) 鱼干")
+                                Text(L("\(life.pawCoins) 鱼干", "\(life.pawCoins) Coins"))
                                     .font(.system(size: 13.5, weight: .bold, design: .monospaced))
                                     .foregroundStyle(Color(hex: 0xFDE047))
                                     .monospacedDigit()
@@ -685,8 +745,8 @@ struct PetCareerHubView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         shopFloorHeader(
                             floorTag: "1F",
-                            title: "空间装潢",
-                            trailing: "已解锁 \(life.unlockedThemeRawValues.count) / \(RoomTheme.allCases.count)"
+                            title: L("空间装潢", "Room Themes"),
+                            trailing: L("已解锁 \(life.unlockedThemeRawValues.count) / \(RoomTheme.allCases.count)", "Unlocked \(life.unlockedThemeRawValues.count) / \(RoomTheme.allCases.count)")
                         )
 
                         LazyVGrid(
@@ -705,7 +765,7 @@ struct PetCareerHubView: View {
                                 Button {
                                     if isUnlocked {
                                         controller.selectOrPurchaseTheme(rt)
-                                        shopkeeperLine = "已经切换到「\(rt.displayName)」啦，快回温馨小屋看看新装潢！"
+                                        shopkeeperMessage = .switchedTheme(rt)
                                     } else {
                                         pendingPurchase = .theme(rt)
                                     }
@@ -725,7 +785,7 @@ struct PetCareerHubView: View {
                                                     )
                                             }
                                             if isCurrent {
-                                                Text("使用中")
+                                                Text(L("使用中", "Active"))
                                                     .font(.system(size: 9.5, weight: .bold))
                                                     .foregroundStyle(Color(hex: 0x111214))
                                                     .padding(.horizontal, 6)
@@ -771,11 +831,11 @@ struct PetCareerHubView: View {
                                 .onHover { hovering in
                                     if hovering {
                                         if isCurrent {
-                                            shopkeeperLine = "当前正是「\(rt.displayName)」主题，随时可以搭配不同桌搭摆件哦！"
+                                            shopkeeperMessage = .hoverThemeCurrent(rt)
                                         } else if isUnlocked {
-                                            shopkeeperLine = "「\(rt.displayName)」已拥有，点击就能一键换装！"
+                                            shopkeeperMessage = .hoverThemeOwned(rt)
                                         } else {
-                                            shopkeeperLine = "「\(rt.displayName)」超有氛围感！点击看看确认账单吧～"
+                                            shopkeeperMessage = .hoverThemeLocked(rt)
                                         }
                                     }
                                 }
@@ -789,8 +849,8 @@ struct PetCareerHubView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         shopFloorHeader(
                             floorTag: "2F",
-                            title: "桌搭摆件",
-                            trailing: "已收藏 \(life.ownedDecorIds.count) / \(RoomDecorItem.allItems.count) 件"
+                            title: L("桌搭摆件", "Desk Decor"),
+                            trailing: L("已收藏 \(life.ownedDecorIds.count) / \(RoomDecorItem.allItems.count) 件", "Collected \(life.ownedDecorIds.count) / \(RoomDecorItem.allItems.count)")
                         )
 
                         ForEach(RoomDecorSlot.allCases) { slot in
@@ -806,7 +866,7 @@ struct PetCareerHubView: View {
                                         .padding(.vertical, 3)
                                         .background(shopSignboardBg)
                                         .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                                    Text("当前摆放：\(equipped.name)")
+                                    Text(L("当前摆放：\(equipped.name)", "Equipped: \(equipped.name)"))
                                         .font(.system(size: 11, weight: .medium))
                                         .foregroundStyle(theme.isDark ? Color(hex: 0xE7C8A6) : Color(hex: 0x784E2D))
                                     Spacer()
@@ -821,7 +881,7 @@ struct PetCareerHubView: View {
                                         Button {
                                             if isOwned {
                                                 controller.purchaseOrEquipDecor(item.id)
-                                                shopkeeperLine = "已经把「\(item.name)」摆放到\(slot.displayName)啦，超搭！"
+                                                shopkeeperMessage = .equippedDecor(item)
                                             } else {
                                                 pendingPurchase = .decor(item)
                                             }
@@ -870,11 +930,11 @@ struct PetCareerHubView: View {
                                         .onHover { hovering in
                                             if hovering {
                                                 if isEquipped {
-                                                    shopkeeperLine = "「\(item.name)」正摆在你的\(slot.displayName)上呢～"
+                                                    shopkeeperMessage = .hoverDecorEquipped(item)
                                                 } else if isOwned {
-                                                    shopkeeperLine = "这件「\(item.name)」已经买过啦，点一下就能摆上桌面！"
+                                                    shopkeeperMessage = .hoverDecorOwned(item)
                                                 } else {
-                                                    shopkeeperLine = "「\(item.name)」摆在\(slot.displayName)一定超好看，要带它回家吗？"
+                                                    shopkeeperMessage = .hoverDecorLocked(item)
                                                 }
                                             }
                                         }
@@ -896,10 +956,10 @@ struct PetCareerHubView: View {
             )
 
             // 3. Warm Wood Custom Room Color Tint Palette Card (Preserved right beneath the Shop!)
-            cardBox("自定义房间色温微调", trailing: hasCustomTint(room) ? "已自定义" : "默认主题色") {
+            cardBox(L("自定义房间色温微调", "Custom Room Tint"), trailing: hasCustomTint(room) ? L("已自定义", "Custom") : L("默认主题色", "Theme Default")) {
                 HStack(spacing: 10) {
                     optionalHexColorRow(
-                        title: "墙面色调",
+                        title: L("墙面色调", "Wall Tint"),
                         currentHex: room.customWallTintHex,
                         fallbackHex: defaultWallHex(for: room.theme)
                     ) { newHex in
@@ -911,7 +971,7 @@ struct PetCareerHubView: View {
                     }
 
                     optionalHexColorRow(
-                        title: "木地板色调",
+                        title: L("木地板色调", "Floor Tint"),
                         currentHex: room.customFloorTintHex,
                         fallbackHex: defaultFloorHex(for: room.theme)
                     ) { newHex in
@@ -923,7 +983,7 @@ struct PetCareerHubView: View {
                     }
 
                     optionalHexColorRow(
-                        title: "台灯与氛围光",
+                        title: L("台灯与氛围光", "Lamp Glow"),
                         currentHex: room.customLampAccentHex,
                         fallbackHex: "#FDE68A"
                     ) { newHex in
@@ -937,7 +997,7 @@ struct PetCareerHubView: View {
                     Button {
                         controller.resetCustomRoomTints()
                     } label: {
-                        Text("恢复默认")
+                        Text(L("恢复默认", "Reset"))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(theme.textPrimary)
                             .padding(.horizontal, 12)
@@ -992,7 +1052,7 @@ struct PetCareerHubView: View {
     @ViewBuilder
     private func themeShopPriceTag(isCurrent: Bool, isUnlocked: Bool, cost: Int, canAfford: Bool) -> some View {
         if isCurrent {
-            Text("当前主题")
+            Text(L("当前主题", "Active"))
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(theme.accentGreen)
                 .padding(.horizontal, 7)
@@ -1000,7 +1060,7 @@ struct PetCareerHubView: View {
                 .background(theme.accentGreen.opacity(0.15))
                 .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         } else if isUnlocked {
-            Text("点击切换")
+            Text(L("点击切换", "Apply"))
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(theme.textSecondary)
                 .padding(.horizontal, 7)
@@ -1015,7 +1075,7 @@ struct PetCareerHubView: View {
                         .resizable()
                         .frame(width: 12, height: 12)
                 }
-                Text("\(cost) 鱼干")
+                Text(L("\(cost) 鱼干", "\(cost)"))
                     .font(.system(size: 10.5, weight: .bold, design: .monospaced))
             }
             .foregroundStyle(canAfford ? Color(hex: 0x3B2314) : theme.textMuted)
@@ -1032,7 +1092,7 @@ struct PetCareerHubView: View {
             HStack(spacing: 4) {
                 Image(systemName: "checkmark.seal.fill")
                     .font(.system(size: 10))
-                Text("已摆放")
+                Text(L("已摆放", "Equipped"))
                     .font(.system(size: 10.5, weight: .bold))
             }
             .foregroundStyle(theme.accentGreen)
@@ -1042,7 +1102,7 @@ struct PetCareerHubView: View {
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.accentGreen.opacity(0.45), lineWidth: 1))
         } else if isOwned {
-            Text("摆上桌面")
+            Text(L("摆上桌面", "Place"))
                 .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(theme.textPrimary)
                 .frame(maxWidth: .infinity)
@@ -1058,7 +1118,7 @@ struct PetCareerHubView: View {
                         .resizable()
                         .frame(width: 13, height: 13)
                 }
-                Text("\(cost) 鱼干")
+                Text(L("\(cost) 鱼干", "\(cost) Coins"))
                     .font(.system(size: 10.5, weight: .bold, design: .monospaced))
             }
             .foregroundStyle(canAfford ? Color(hex: 0x3B2314) : theme.textSecondary)
@@ -1091,10 +1151,10 @@ struct PetCareerHubView: View {
                         Circle()
                             .fill(Color(hex: 0xF59E0B))
                             .frame(width: 5.5, height: 5.5)
-                        Text("暖屋墙面实景展示架")
+                        Text(L("暖屋墙面实景展示架", "Cozy Room Wall Shelf"))
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(Color(hex: 0xFEF3C7))
-                        Text("· 同步挂在小屋右侧墙面")
+                        Text(L("· 同步挂在小屋右侧墙面", "· Synced to your room's right wall"))
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Color(hex: 0xE7C8A6))
                         Circle()
@@ -1118,7 +1178,7 @@ struct PetCareerHubView: View {
 
                     Spacer()
 
-                    Text("展示槽位 \(pinnedBadges.count) / 3")
+                    Text(L("展示槽位 \(pinnedBadges.count) / 3", "Slots \(pinnedBadges.count) / 3"))
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Color(hex: 0xFDE68A))
                         .monospacedDigit()
@@ -1143,7 +1203,7 @@ struct PetCareerHubView: View {
                             } label: {
                                 VStack(spacing: 8) {
                                     HStack {
-                                        Text("展位 #\(slotIndex + 1)")
+                                        Text(L("展位 #\(slotIndex + 1)", "Slot #\(slotIndex + 1)"))
                                             .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                                             .foregroundStyle(Color(hex: 0xE7C8A6).opacity(0.85))
                                         Spacer()
@@ -1181,7 +1241,7 @@ struct PetCareerHubView: View {
                                             .font(.system(size: 12.5, weight: .bold))
                                             .foregroundStyle(Color(hex: 0xFEF3C7))
                                             .lineLimit(1)
-                                        Text("点击取下展示")
+                                        Text(L("点击取下展示", "Click to unpin"))
                                             .font(.system(size: 10, weight: .medium))
                                             .foregroundStyle(Color(hex: 0xE7C8A6).opacity(0.82))
                                     }
@@ -1208,11 +1268,11 @@ struct PetCareerHubView: View {
                             // Recessed Velvet Empty Slot with Dashed Gold Border + Brass Hook
                             VStack(spacing: 8) {
                                 HStack {
-                                    Text("展位 #\(slotIndex + 1)")
+                                    Text(L("展位 #\(slotIndex + 1)", "Slot #\(slotIndex + 1)"))
                                         .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                                         .foregroundStyle(Color(hex: 0xC9A882).opacity(0.65))
                                     Spacer()
-                                    Text("空展位")
+                                    Text(L("空展位", "Empty"))
                                         .font(.system(size: 9, weight: .medium))
                                         .foregroundStyle(Color(hex: 0xC9A882).opacity(0.65))
                                 }
@@ -1238,7 +1298,7 @@ struct PetCareerHubView: View {
                                     }
                                 }
 
-                                Text("空展位 · 点击下方已解锁勋章挂上墙")
+                                Text(L("空展位 · 点击下方已解锁勋章挂上墙", "Empty · Click an unlocked badge below to pin"))
                                     .font(.system(size: 10, weight: .medium))
                                     .foregroundStyle(Color(hex: 0xC9A882).opacity(0.72))
                                     .multilineTextAlignment(.center)
@@ -1286,18 +1346,18 @@ struct PetCareerHubView: View {
                         Image(systemName: "rosette")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(theme.accentAmber)
-                        Text("20 枚像素勋章荣誉墙")
+                        Text(L("20 枚像素勋章荣誉墙", "20 Pixel Honor Badges"))
                             .font(.system(size: 13.5, weight: .bold))
                             .foregroundStyle(theme.textPrimary)
                     }
                     Spacer()
-                    Text("已解锁 \(life.unlockedBadgeIds.count) / \(PawBadgeDefinition.allBadges.count) 枚 · 墙面已展示 \(life.pinnedBadgeIds.count) / 3 枚")
+                    Text(L("已解锁 \(life.unlockedBadgeIds.count) / \(PawBadgeDefinition.allBadges.count) 枚 · 墙面已展示 \(life.pinnedBadgeIds.count) / 3 枚", "Unlocked \(life.unlockedBadgeIds.count)/\(PawBadgeDefinition.allBadges.count) · Pinned \(life.pinnedBadgeIds.count)/3"))
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
                         .foregroundStyle(theme.textMuted)
                         .monospacedDigit()
                 }
 
-                Text("每枚勋章均为 28×28 手绘像素徽章，实时追踪解锁进度；点击已解锁勋章即可一键「挂上暖屋墙面 / 取消展示」。")
+                Text(L("每枚勋章均为 28×28 手绘像素徽章，实时追踪解锁进度；点击已解锁勋章即可一键「挂上暖屋墙面 / 取消展示」。", "Each badge is a 28×28 hand-drawn pixel emblem tracking live progress. Click any unlocked badge to pin or unpin it on your room wall."))
                     .font(.system(size: 11.5))
                     .foregroundStyle(theme.textSecondary)
 
@@ -1358,7 +1418,7 @@ struct PetCareerHubView: View {
                                                     .resizable()
                                                     .frame(width: 11, height: 11)
                                             }
-                                            Text("+\(badge.rewardCoins) 鱼干")
+                                            Text(L("+\(badge.rewardCoins) 鱼干", "+\(badge.rewardCoins)"))
                                                 .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                                                 .foregroundStyle(theme.accentAmber)
                                         }
@@ -1381,7 +1441,7 @@ struct PetCareerHubView: View {
                                             spacing: 1.5
                                         )
                                         if unlocked {
-                                            Text("已达成 ✓")
+                                            Text(L("已达成 ✓", "Unlocked ✓"))
                                                 .font(.system(size: 10, weight: .semibold))
                                                 .foregroundStyle(theme.accentGreen)
                                                 .fixedSize(horizontal: true, vertical: false)
@@ -1398,7 +1458,7 @@ struct PetCareerHubView: View {
                                 Spacer(minLength: 4)
 
                                 if unlocked {
-                                    Text(pinned ? "已挂上墙面" : "挂上暖屋墙面")
+                                    Text(pinned ? L("已挂上墙面", "Pinned") : L("挂上暖屋墙面", "Pin to Wall"))
                                         .font(.system(size: 10.5, weight: .semibold))
                                         .foregroundStyle(pinned ? Color(hex: 0x3B2314) : theme.textPrimary)
                                         .padding(.horizontal, 9)
@@ -1411,7 +1471,7 @@ struct PetCareerHubView: View {
                                         )
                                         .fixedSize(horizontal: true, vertical: false)
                                 } else {
-                                    Text("未解锁")
+                                    Text(L("未解锁", "Locked"))
                                         .font(.system(size: 10, weight: .medium))
                                         .foregroundStyle(theme.textMuted)
                                         .padding(.horizontal, 8)
@@ -1484,7 +1544,7 @@ struct PetCareerHubView: View {
                 }
 
                 HStack(spacing: 8) {
-                    Text("暖屋值班手账")
+                    Text(L("暖屋值班手账", "Cozy Duty Diary"))
                         .font(.system(size: 14.5, weight: .bold))
                         .foregroundStyle(Color(hex: 0xFEF3C7))
                     Text("DUTY DIARY")
@@ -1502,7 +1562,7 @@ struct PetCareerHubView: View {
 
                 Spacer()
 
-                Text("共 \(filtered.count) 页回忆")
+                Text(L("共 \(filtered.count) 页回忆", "\(filtered.count) Memories"))
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundStyle(Color(hex: 0xFDE68A))
                     .monospacedDigit()
@@ -1546,7 +1606,7 @@ struct PetCareerHubView: View {
                                         .fill(Color(hex: 0xF59E0B))
                                         .frame(width: 5, height: 5)
                                 }
-                                Text(f.rawValue)
+                                Text(f.displayName)
                                     .font(.system(size: 11.5, weight: active ? .bold : .semibold))
                             }
                             .foregroundStyle(active ? inkPrimary : inkSecondary)
@@ -1594,7 +1654,7 @@ struct PetCareerHubView: View {
                                     .resizable()
                                     .frame(width: 32, height: 32)
                             }
-                            Text("暖屋手账这一页还是空的，去和 \(controller.genome.name) 泡杯热茶或玩会儿毛线球吧～")
+                            Text(L("暖屋手账这一页还是空的，去和 \(controller.genome.name) 泡杯热茶或玩会儿毛线球吧～", "This diary page is still blank — brew some tea or toss a yarn ball with \(controller.genome.name)~"))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(inkSecondary)
                         }
@@ -1835,7 +1895,7 @@ struct PetCareerHubView: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(theme.textSecondary)
             Spacer()
-            Text(currentHex ?? "默认")
+            Text(currentHex ?? L("默认", "Default"))
                 .font(.system(size: 10.5, design: .monospaced))
                 .foregroundStyle(theme.textMuted)
             ColorPicker("", selection: binding, supportsOpacity: false)
@@ -1882,6 +1942,7 @@ struct WeeklyDutyReportSheet: View {
     }
 
     var body: some View {
+        let _ = controller.appLanguage
         VStack(spacing: 0) {
             // 1. Top Scalloped Pixel Awning Strip
             if let awning = ShopPixelAssetCache.awningImage() {
@@ -1918,7 +1979,7 @@ struct WeeklyDutyReportSheet: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 7) {
-                        Text("PawStat 每周值班报")
+                        Text(L("PawStat 每周值班报", "PawStat Weekly Report"))
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(Color(hex: 0xFEF3C7))
                         Text("PIXEL DUTY LOG")
@@ -2028,7 +2089,7 @@ struct WeeklyDutyReportSheet: View {
                                 .resizable()
                                 .frame(width: 24, height: 24)
                         }
-                        Text("正在绘制像素风每周值班报…")
+                        Text(L("正在绘制像素风每周值班报…", "Rendering weekly pixel duty report…"))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Color(hex: 0xE7C8A6))
                     }
@@ -2057,7 +2118,7 @@ struct WeeklyDutyReportSheet: View {
                     HStack(spacing: 6) {
                         Image(systemName: copiedFeedback ? "checkmark.circle.fill" : "doc.on.doc")
                             .font(.system(size: 12, weight: .semibold))
-                        Text(copiedFeedback ? "已复制到剪贴板 ✓" : "复制像素周报")
+                        Text(copiedFeedback ? L("已复制到剪贴板 ✓", "Copied to Clipboard ✓") : L("复制像素周报", "Copy Report"))
                             .font(.system(size: 12.5, weight: .bold))
                     }
                     .foregroundStyle(copiedFeedback ? Color(hex: 0x14532D) : secondaryBtnText)
@@ -2093,7 +2154,7 @@ struct WeeklyDutyReportSheet: View {
                             Image(systemName: "square.and.arrow.down")
                                 .font(.system(size: 12, weight: .bold))
                         }
-                        Text("保存高清 PNG 分享图")
+                        Text(L("保存高清 PNG 分享图", "Save HD PNG Poster"))
                             .font(.system(size: 12.5, weight: .bold))
                     }
                     .foregroundStyle(Color(hex: 0x3B2314))
@@ -2138,6 +2199,11 @@ struct WeeklyDutyReportSheet: View {
         )
         .preferredColorScheme(controller.effectiveColorScheme)
         .onAppear {
+            if let cg = controller.renderWeeklyReportImage() {
+                previewImage = NSImage(cgImage: cg, size: NSSize(width: cg.width / 2, height: cg.height / 2))
+            }
+        }
+        .onChange(of: controller.appLanguage) { _, _ in
             if let cg = controller.renderWeeklyReportImage() {
                 previewImage = NSImage(cgImage: cg, size: NSSize(width: cg.width / 2, height: cg.height / 2))
             }
@@ -2188,6 +2254,7 @@ struct MonthlyBattleReportSheet: View {
     }
 
     var body: some View {
+        let _ = controller.appLanguage
         VStack(spacing: 0) {
             if let awning = ShopPixelAssetCache.awningImage() {
                 Image(nsImage: awning)
@@ -2222,7 +2289,7 @@ struct MonthlyBattleReportSheet: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 7) {
-                        Text("PawStat 30 天月度战绩长图")
+                        Text(L("PawStat 30 天月度战绩长图", "PawStat 30-Day Monthly Report"))
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(Color(hex: 0xFEF3C7))
                         Text("30-DAY REPORT")
@@ -2237,7 +2304,7 @@ struct MonthlyBattleReportSheet: View {
                                     .stroke(Color(hex: 0xD9A05B).opacity(0.65), lineWidth: 1)
                             )
                     }
-                    Text("\(controller.genome.name) · Lv.\(controller.petLife.level) \(controller.petLife.careerTitle) · 960×1320 高清像素海报")
+                    Text(L("\(controller.genome.name) · Lv.\(controller.petLife.level) \(controller.petLife.careerTitle) · 960×1320 高清像素海报", "\(controller.genome.name) · Lv.\(controller.petLife.level) \(controller.petLife.careerTitle) · 960×1320 HD Pixel Poster"))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(Color(hex: 0xDFC6AA))
                         .lineLimit(1)
@@ -2311,7 +2378,7 @@ struct MonthlyBattleReportSheet: View {
                         Image(systemName: "calendar.badge.clock")
                             .font(.system(size: 24, weight: .semibold))
                             .foregroundStyle(Color(hex: 0xFBBF24))
-                        Text("正在绘制 30 天像素月度战绩长图…")
+                        Text(L("正在绘制 30 天像素月度战绩长图…", "Rendering 30-day pixel monthly poster…"))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(Color(hex: 0xE7C8A6))
                     }
@@ -2339,7 +2406,7 @@ struct MonthlyBattleReportSheet: View {
                     HStack(spacing: 6) {
                         Image(systemName: copiedFeedback ? "checkmark.circle.fill" : "doc.on.doc")
                             .font(.system(size: 12, weight: .semibold))
-                        Text(copiedFeedback ? "已复制到剪贴板 ✓" : "复制高清卡片")
+                        Text(copiedFeedback ? L("已复制到剪贴板 ✓", "Copied to Clipboard ✓") : L("复制高清卡片", "Copy HD Poster"))
                             .font(.system(size: 12.5, weight: .bold))
                     }
                     .foregroundStyle(copiedFeedback ? Color(hex: 0x14532D) : secondaryBtnText)
@@ -2368,7 +2435,7 @@ struct MonthlyBattleReportSheet: View {
                     HStack(spacing: 7) {
                         Image(systemName: "square.and.arrow.down")
                             .font(.system(size: 12, weight: .bold))
-                        Text("导出 PNG")
+                        Text(L("导出 PNG", "Export PNG"))
                             .font(.system(size: 12.5, weight: .bold))
                     }
                     .foregroundStyle(Color(hex: 0x3B2314))
@@ -2417,6 +2484,11 @@ struct MonthlyBattleReportSheet: View {
                 previewImage = NSImage(cgImage: cg, size: NSSize(width: cg.width / 2, height: cg.height / 2))
             }
         }
+        .onChange(of: controller.appLanguage) { _, _ in
+            if let cg = controller.renderMonthlyReportImage() {
+                previewImage = NSImage(cgImage: cg, size: NSSize(width: cg.width / 2, height: cg.height / 2))
+            }
+        }
         .onDisappear {
             copiedResetTask?.cancel()
         }
@@ -2429,7 +2501,7 @@ private struct ShopPurchaseConfirmSheet: View {
     let target: PendingShopPurchase
     @ObservedObject var controller: AppController
     let theme: PawTheme
-    let onConfirmed: (String, Int) -> Void
+    let onConfirmed: (PendingShopPurchase) -> Void
     let onCancelled: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -2447,6 +2519,7 @@ private struct ShopPurchaseConfirmSheet: View {
     }
 
     var body: some View {
+        let _ = controller.appLanguage
         let balance = controller.petLife.pawCoins
         let cost = target.cost
         let canAfford = balance >= cost
@@ -2469,7 +2542,7 @@ private struct ShopPurchaseConfirmSheet: View {
                 // Header
                 HStack {
                     HStack(spacing: 6) {
-                        Text("暖屋杂货铺 · 结账确认")
+                        Text(L("暖屋杂货铺 · 结账确认", "Cozy Shop · Checkout"))
                             .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(theme.textPrimary)
                         Text(target.categoryBadge)
@@ -2520,7 +2593,7 @@ private struct ShopPurchaseConfirmSheet: View {
                     }
 
                     VStack(spacing: 4) {
-                        Text("确定消费 \(cost) 鱼干购买「\(target.name)」吗？")
+                        Text(L("确定消费 \(cost) 鱼干购买「\(target.name)」吗？", "Spend \(cost) Fish Coins to buy \"\(target.name)\"?"))
                             .font(.system(size: 14.5, weight: .bold))
                             .foregroundStyle(theme.textPrimary)
                             .multilineTextAlignment(.center)
@@ -2533,17 +2606,17 @@ private struct ShopPurchaseConfirmSheet: View {
 
                 // Pixel Ledger Breakdown Card
                 VStack(spacing: 7) {
-                    ledgerRow("当前鱼干余额", value: "\(balance) 鱼干", color: theme.textPrimary)
-                    ledgerRow("本次消费", value: "-\(cost) 鱼干", color: theme.accentAmber)
+                    ledgerRow(L("当前鱼干余额", "Current Balance"), value: L("\(balance) 鱼干", "\(balance) Coins"), color: theme.textPrimary)
+                    ledgerRow(L("本次消费", "Cost"), value: L("-\(cost) 鱼干", "-\(cost) Coins"), color: theme.accentAmber)
                     Divider().opacity(0.35)
                     if canAfford {
-                        ledgerRow("购买后剩余", value: "\(remaining) 鱼干", color: theme.accentGreen)
+                        ledgerRow(L("购买后剩余", "Remaining"), value: L("\(remaining) 鱼干", "\(remaining) Coins"), color: theme.accentGreen)
                     } else {
                         HStack(spacing: 6) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .font(.system(size: 11))
                                 .foregroundStyle(theme.accentRed)
-                            Text("余额不足，还差 \(deficit) 鱼干（多陪伴和互动就能赚取哦～）")
+                            Text(L("余额不足，还差 \(deficit) 鱼干（多陪伴和互动就能赚取哦～）", "Not enough coins — need \(deficit) more Fish Coins (hang out & play to earn more~)"))
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(theme.accentRed)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -2562,7 +2635,7 @@ private struct ShopPurchaseConfirmSheet: View {
                         onCancelled()
                         dismiss()
                     } label: {
-                        Text("再看看")
+                        Text(L("再看看", "Maybe Later"))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(theme.textPrimary)
                             .frame(maxWidth: .infinity)
@@ -2582,7 +2655,7 @@ private struct ShopPurchaseConfirmSheet: View {
                         case .theme(let roomTheme):
                             controller.selectOrPurchaseTheme(roomTheme)
                         }
-                        onConfirmed(target.name, cost)
+                        onConfirmed(target)
                         dismiss()
                     } label: {
                         HStack(spacing: 5) {
@@ -2592,7 +2665,7 @@ private struct ShopPurchaseConfirmSheet: View {
                                     .resizable()
                                     .frame(width: 14, height: 14)
                             }
-                            Text("确定消费 \(cost) 鱼干购买")
+                            Text(L("确定消费 \(cost) 鱼干购买", "Buy for \(cost) Coins"))
                                 .font(.system(size: 12, weight: .bold))
                         }
                         .foregroundStyle(canAfford ? Color(hex: 0x3B2314) : theme.textMuted)

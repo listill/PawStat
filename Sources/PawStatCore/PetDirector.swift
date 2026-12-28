@@ -232,21 +232,70 @@ public struct PetDirector: Sendable {
     public private(set) var accentRGB: (Double, Double, Double) = (52, 199, 89)
 
     /// 5 Cat-exclusive and 5 Dog-exclusive habit animations for authentic, non-repetitive personality!
-    public static let catExclusiveBehaviors: [PetBehavior] = [
-        PetBehavior(id: "cat_knead", minFrames: 120, maxFrames: 165, weight: 3, cat: "眯着眼在温暖软垫上双爪交替踩奶，呼噜呼噜", dog: "", speciesFilter: .cat),
-        PetBehavior(id: "cat_box_dive", minFrames: 130, maxFrames: 175, weight: 3, cat: "一头钻进快递纸箱里只露出一对耳朵偷看你", dog: "", speciesFilter: .cat),
-        PetBehavior(id: "cat_chase_tail", minFrames: 95, maxFrames: 130, weight: 2, cat: "突然犯傻原地转圈追咬自己晃来晃去的尾巴", dog: "", speciesFilter: .cat),
-        PetBehavior(id: "cat_knock_cup", minFrames: 105, maxFrames: 145, weight: 3, cat: "盯住桌边小木块伸爪试探轻推，然后无辜回头看你", dog: "", speciesFilter: .cat),
-        PetBehavior(id: "cat_sunbeam_belly", minFrames: 125, maxFrames: 170, weight: 3, cat: "四脚朝天翻出软软肚皮晒暖阳，小爪子一抽一抽", dog: "", speciesFilter: .cat)
-    ]
+    public static var catExclusiveBehaviors: [PetBehavior] {
+        [
+            PetBehavior(
+                id: "cat_knead", minFrames: 120, maxFrames: 165, weight: 3,
+                cat: L("眯着眼在温暖软垫上双爪交替踩奶，呼噜呼噜", "Purring softly while kneading the warm cushion with both paws"),
+                dog: "", speciesFilter: .cat
+            ),
+            PetBehavior(
+                id: "cat_box_dive", minFrames: 130, maxFrames: 175, weight: 3,
+                cat: L("一头钻进快递纸箱里只露出一对耳朵偷看你", "Dived headfirst into a cardboard box, peeking out with perked ears"),
+                dog: "", speciesFilter: .cat
+            ),
+            PetBehavior(
+                id: "cat_chase_tail", minFrames: 95, maxFrames: 130, weight: 2,
+                cat: L("突然犯傻原地转圈追咬自己晃来晃去的尾巴", "Suddenly spinning in circles chasing its own swishing tail"),
+                dog: "", speciesFilter: .cat
+            ),
+            PetBehavior(
+                id: "cat_knock_cup", minFrames: 105, maxFrames: 145, weight: 3,
+                cat: L("盯住桌边小木块伸爪试探轻推，然后无辜回头看你", "Gently nudging a desk block with one paw, then looking back innocently"),
+                dog: "", speciesFilter: .cat
+            ),
+            PetBehavior(
+                id: "cat_sunbeam_belly", minFrames: 125, maxFrames: 170, weight: 3,
+                cat: L("四脚朝天翻出软软肚皮晒暖阳，小爪子一抽一抽", "Belly-up in a warm sunbeam with twitching paws"),
+                dog: "", speciesFilter: .cat
+            )
+        ]
+    }
 
-    public static let dogExclusiveBehaviors: [PetBehavior] = [
-        PetBehavior(id: "dog_zoomies", minFrames: 110, maxFrames: 150, weight: 3, cat: "", dog: "快乐能量满格！压低前身在地毯上来回疯跑冲刺", speciesFilter: .dog),
-        PetBehavior(id: "dog_dig_rug", minFrames: 105, maxFrames: 145, weight: 3, cat: "", dog: "两只前爪卖力刨地毯，偷偷藏起一根心爱小骨头", speciesFilter: .dog),
-        PetBehavior(id: "dog_spin_beg", minFrames: 100, maxFrames: 135, weight: 3, cat: "", dog: "后腿直立双爪合十拜拜讨零食，尾巴摇成小风扇", speciesFilter: .dog),
-        PetBehavior(id: "dog_sniff_patrol", minFrames: 115, maxFrames: 155, weight: 2, cat: "", dog: "压低鼻尖绕着房间四处嗅探巡逻，一脸认真", speciesFilter: .dog),
-        PetBehavior(id: "dog_bone_chew", minFrames: 125, maxFrames: 165, weight: 3, cat: "", dog: "两只前爪抱紧超大号像素骨头，眯眼啃得津津有味", speciesFilter: .dog)
-    ]
+    public static var dogExclusiveBehaviors: [PetBehavior] {
+        [
+            PetBehavior(
+                id: "dog_zoomies", minFrames: 110, maxFrames: 150, weight: 3,
+                cat: "",
+                dog: L("快乐能量满格！压低前身在地毯上来回疯跑冲刺", "Full happy energy! Sprinting back and forth across the rug with zoomies"),
+                speciesFilter: .dog
+            ),
+            PetBehavior(
+                id: "dog_dig_rug", minFrames: 105, maxFrames: 145, weight: 3,
+                cat: "",
+                dog: L("两只前爪卖力刨地毯，偷偷藏起一根心爱小骨头", "Digging eagerly at the rug to stash a favorite little bone"),
+                speciesFilter: .dog
+            ),
+            PetBehavior(
+                id: "dog_spin_beg", minFrames: 100, maxFrames: 135, weight: 3,
+                cat: "",
+                dog: L("后腿直立双爪合十拜拜讨零食，尾巴摇成小风扇", "Standing up with paws together begging for treats, tail wagging like a fan"),
+                speciesFilter: .dog
+            ),
+            PetBehavior(
+                id: "dog_sniff_patrol", minFrames: 115, maxFrames: 155, weight: 2,
+                cat: "",
+                dog: L("压低鼻尖绕着房间四处嗅探巡逻，一脸认真", "Nose down on a serious sniff patrol around the room"),
+                speciesFilter: .dog
+            ),
+            PetBehavior(
+                id: "dog_bone_chew", minFrames: 125, maxFrames: 165, weight: 3,
+                cat: "",
+                dog: L("两只前爪抱紧超大号像素骨头，眯眼啃得津津有味", "Hugging a jumbo pixel bone between both paws, happily chewing away"),
+                speciesFilter: .dog
+            )
+        ]
+    }
 
     public static func speciesExclusiveBehaviors(for species: PetSpecies) -> [PetBehavior] {
         switch species {
@@ -266,85 +315,89 @@ public struct PetDirector: Sendable {
     }
 
     /// Deep cozy lying-down sleep behaviors triggered during low system load or idle periods.
-    public static let cozySleepBehaviors: [PetBehavior] = [
-        PetBehavior(
-            id: "sleep_side_nap",
-            minFrames: 170,
-            maxFrames: 240,
-            weight: 4,
-            cat: "电脑闲着没事干，干脆趴在温暖地毯上舒展侧躺呼呼大睡",
-            dog: "系统清闲，四脚摊平趴在地毯上发出满足的小呼噜"
-        ),
-        PetBehavior(
-            id: "sleep_perch_curl",
-            minFrames: 170,
-            maxFrames: 240,
-            weight: 3,
-            cat: "趁电脑负载超低，轻巧跳上书架猫窝蜷成圆团安心补觉",
-            dog: "屋里安安静静，蜷在阳光地毯边眯眼打了个香甜的盹"
-        )
-    ]
-
-    public static let behaviorPools: [PetActivityState: [PetBehavior]] = [
-        .idle: [
-            PetBehavior(id: "nap_loaf", minFrames: 110, maxFrames: 170, weight: 3, cat: "蜷在暖呼呼的书桌 Mac 旁打盹", dog: "趴在木书桌旁乖乖摇尾巴小憩"),
-            PetBehavior(id: "sip_tea_break", minFrames: 95, maxFrames: 135, weight: 2, cat: "走到咖啡茶台端起热茶吹热气啜饮", dog: "凑到暖屋茶台旁满足地喝一口热饮"),
-            PetBehavior(id: "perch_lounge", minFrames: 105, maxFrames: 150, weight: 2, cat: "轻巧跳上书架顶层猫窝窝成一团打盹", dog: "窝在温暖地毯上仰头看木书架发呆"),
-            PetBehavior(id: "window_gaze", minFrames: 90, maxFrames: 130, weight: 2, cat: "跳上观景窗台，托腮看窗外云卷云舒", dog: "趴在观景窗下摇尾巴看窗外风景"),
-            PetBehavior(id: "stretch_yawn", minFrames: 62, maxFrames: 84, weight: 2, cat: "伸了个大懒腰并打大哈欠", dog: "前爪伸直大力伸懒腰"),
-            PetBehavior(id: "groom_paw", minFrames: 75, maxFrames: 105, weight: 2, cat: "抬起爪子认真洗脸理毛", dog: "抬后腿挠挠耳朵"),
-            PetBehavior(id: "dream_bubble", minFrames: 85, maxFrames: 120, weight: 2, cat: "睡梦中蹬腿，梦到金色小鱼干", dog: "迷糊打盹，梦到一根大骨头"),
-            PetBehavior(id: "curious_patrol", minFrames: 100, maxFrames: 130, weight: 2, cat: "踱步巡视胡桃木书桌，顺便看一眼窗外", dog: "绕着桌面台灯与盆栽好奇闻来闻去")
-        ] + cozySleepBehaviors + catExclusiveBehaviors + dogExclusiveBehaviors,
-        .aiCoding: [
-            PetBehavior(id: "turbo_bongo", minFrames: 95, maxFrames: 140, weight: 3, cat: "戴极客墨镜双爪残影狂敲键盘", dog: "前爪狂刨机械键盘，耳朵跟节奏抖"),
-            PetBehavior(id: "sip_coffee", minFrames: 75, maxFrames: 95, weight: 2, cat: "单爪举起手冲热美式抿一口提神", dog: "端起暖屋热咖啡杯喝一口继续肝"),
-            PetBehavior(id: "thinking_chin", minFrames: 70, maxFrames: 95, weight: 2, cat: "托腮盯屏幕思考，灵光一现敲回车", dog: "歪头盯代码波形，突然想到解法"),
-            PetBehavior(id: "headbang_flow", minFrames: 80, maxFrames: 110, weight: 2, cat: "进入心流状态，跟着节奏点头写码", dog: "进入心流模式，快乐晃头输出"),
-            PetBehavior(id: "bug_rage_mash", minFrames: 72, maxFrames: 92, weight: 2, cat: "遇到棘手 Bug 双爪重拍，随后绿灯通过", dog: "急得猛敲键盘，修完 Bug 得意吐舌")
-        ],
-        .localLLM: [
-            PetBehavior(id: "meditate_gaze", minFrames: 95, maxFrames: 135, weight: 3, cat: "双眼微光紧盯悬浮全息数据毛线球", dog: "戴护目镜紧盯充能光球能量槽"),
-            PetBehavior(id: "bat_hologram", minFrames: 70, maxFrames: 95, weight: 2, cat: "忍不住伸爪拍了一下全息毛线球", dog: "凑近轻轻敲了敲悬浮光环"),
-            PetBehavior(id: "levitate_float", minFrames: 75, maxFrames: 100, weight: 2, cat: "算力满载，短暂进入低空悬浮冥想", dog: "能量场拉满，激动得原地浮空抖耳"),
-            PetBehavior(id: "head_tilt", minFrames: 65, maxFrames: 88, weight: 2, cat: "好奇歪头观察飘过的 Token 粒子", dog: "歪着脑袋听散热风扇高速呼啸")
-        ],
-        .heavyBuild: [
-            PetBehavior(id: "haul_crates", minFrames: 110, maxFrames: 150, weight: 3, cat: "戴小黄帽嫌弃地推容器小车搬砖", dog: "戴小黄帽叼着数据包来回冲刺"),
-            PetBehavior(id: "wipe_sweat", minFrames: 65, maxFrames: 85, weight: 2, cat: "停下推车抬爪擦汗，叹了口气", dog: "停下喘口气擦擦汗，干劲十足"),
-            PetBehavior(id: "crate_wobble", minFrames: 85, maxFrames: 110, weight: 2, cat: "堆得太高的数据箱晃了晃，稳住扶好", dog: "一次叼起超大编译包晃晃悠悠狂奔"),
-            PetBehavior(id: "inspect_rack", minFrames: 75, maxFrames: 100, weight: 2, cat: "凑到木书架与窗台边巡检任务进度", dog: "跑到木书架和窗台边认真巡视状态")
-        ],
-        .overheatOrMemAlert: [
-            PetBehavior(id: "bristle_panic", minFrames: 85, maxFrames: 120, weight: 3, cat: "炸毛弓背吐舌哈气，警灯闪烁", dog: "对着警灯汪汪示警，拍拍桌面提醒降温"),
-            PetBehavior(id: "hug_fan", minFrames: 80, maxFrames: 110, weight: 2, cat: "凑到小风扇前猛吹，耳朵被风吹翻", dog: "趴在小风扇前吐舌头迎风续命"),
-            PetBehavior(id: "ice_pack", minFrames: 75, maxFrames: 100, weight: 2, cat: "头顶一块像素冰袋物理降温", dog: "叼来像素冰袋按在烫手的 Mac 旁"),
-            PetBehavior(id: "alarm_pace", minFrames: 80, maxFrames: 105, weight: 2, cat: "在书桌边焦急来回踱步提醒降温", dog: "在书桌边焦急转圈提醒释放内存")
-        ],
-        .networkBurst: [
-            PetBehavior(id: "leap_catch", minFrames: 95, maxFrames: 130, weight: 3, cat: "纵身跃起扑抓窗边闪过的金色小鱼干", dog: "在地毯上狂奔追逐金色数据飞盘"),
-            PetBehavior(id: "caught_trophy", minFrames: 75, maxFrames: 95, weight: 2, cat: "一把扑住！得意叼着发光金色小鱼干", dog: "精准叼住金色飞盘，骄傲原地转圈"),
-            PetBehavior(id: "zoomies_dash", minFrames: 80, maxFrames: 105, weight: 2, cat: "跑酷模式开启，带出残影满屋冲刺", dog: "开启疯跑模式，在温暖地毯上带风冲刺"),
-            PetBehavior(id: "watch_conduit", minFrames: 68, maxFrames: 92, weight: 2, cat: "仰头紧盯飘过的金色高速数据流", dog: "仰头左右追视头顶飞驰的数据包")
-        ],
-        .watchingVideo: [
-            PetBehavior(id: "popcorn_chill", minFrames: 95, maxFrames: 135, weight: 3, cat: "捧着红白条爆米花桶，边吃边追剧", dog: "抱着爆米花桶紧盯桌面小影院"),
-            PetBehavior(id: "giggle_watch", minFrames: 72, maxFrames: 96, weight: 2, cat: "看到精彩处眯眼偷笑，尾巴跟着晃", dog: "看得开心吐舌摇尾巴，耳朵一抖一抖"),
-            PetBehavior(id: "sip_soda", minFrames: 75, maxFrames: 100, weight: 2, cat: "咬着像素吸管猛吸一口冰可乐", dog: "端着影院汽水杯边喝边看片"),
-            PetBehavior(id: "sleepy_binge", minFrames: 75, maxFrames: 100, weight: 2, cat: "刷剧刷到小鸡啄米，点头又惊醒", dog: "看视频犯困眯眼，听见音效立刻支棱")
-        ],
-        .musicPlaying: [
-            PetBehavior(id: "vibe_headbob", minFrames: 95, maxFrames: 135, weight: 3, cat: "戴上复古头戴耳机，跟着鼓点摇头晃脑", dog: "戴着头戴耳机踩节拍摇摆，音符乱飞"),
-            PetBehavior(id: "dj_scratch", minFrames: 85, maxFrames: 115, weight: 2, cat: "凑到书架黑胶唱机旁，单爪客串 DJ 搓碟", dog: "兴奋拍打黑胶唱盘，带节奏全场打碟"),
-            PetBehavior(id: "paw_tap_beat", minFrames: 75, maxFrames: 105, weight: 2, cat: "双爪敲木桌面打节拍，陶醉在 Lofi 律动里", dog: "前爪轮流踩节拍，尾巴甩成节拍器"),
-            PetBehavior(id: "sing_along", minFrames: 72, maxFrames: 96, weight: 2, cat: "闭眼陶醉跟着副歌哼唱，飘出音符串", dog: "仰头闭眼深情跟唱，尾巴欢快摆动")
-        ],
-        .offline: [
-            PetBehavior(id: "huddle_wait", minFrames: 95, maxFrames: 140, weight: 3, cat: "缩在地毯角落冒问号，等待主机心跳", dog: "委屈趴在书房地毯边等主人回来"),
-            PetBehavior(id: "paw_screen", minFrames: 75, maxFrames: 100, weight: 2, cat: "走去轻轻拍了两下待机显示器", dog: "凑近屏幕闻了闻又拍拍书桌"),
-            PetBehavior(id: "sigh_sleep", minFrames: 85, maxFrames: 120, weight: 2, cat: "叹了口小气，蜷成一团耐心等待", dog: "耳朵耷拉下来轻轻叹气继续守候")
+    public static var cozySleepBehaviors: [PetBehavior] {
+        [
+            PetBehavior(
+                id: "sleep_side_nap",
+                minFrames: 170,
+                maxFrames: 240,
+                weight: 4,
+                cat: L("电脑闲着没事干，干脆趴在温暖地毯上舒展侧躺呼呼大睡", "Mac is cruising quiet — stretched out on the warm rug for a deep nap"),
+                dog: L("系统清闲，四脚摊平趴在地毯上发出满足的小呼噜", "System is nice and quiet — sprawled out on the rug snoring softly")
+            ),
+            PetBehavior(
+                id: "sleep_perch_curl",
+                minFrames: 170,
+                maxFrames: 240,
+                weight: 3,
+                cat: L("趁电脑负载超低，轻巧跳上书架猫窝蜷成圆团安心补觉", "Low system load — hopped up to the shelf nest and curled into a cozy ball"),
+                dog: L("屋里安安静静，蜷在阳光地毯边眯眼打了个香甜的盹", "Everything's peaceful — curled up by the sunny rug for a sweet snooze")
+            )
         ]
-    ]
+    }
+
+    public static var behaviorPools: [PetActivityState: [PetBehavior]] {
+        [
+            .idle: [
+                PetBehavior(id: "nap_loaf", minFrames: 110, maxFrames: 170, weight: 3, cat: L("蜷在暖呼呼的书桌 Mac 旁打盹", "Loafing and dozing beside your warm Mac"), dog: L("趴在木书桌旁乖乖摇尾巴小憩", "Resting by the walnut desk with a gentle tail wag")),
+                PetBehavior(id: "sip_tea_break", minFrames: 95, maxFrames: 135, weight: 2, cat: L("走到咖啡茶台端起热茶吹热气啜饮", "Strolled over to the tea bar to blow on a steaming cup"), dog: L("凑到暖屋茶台旁满足地喝一口热饮", "Taking a cozy sip of a hot drink at the tea bar")),
+                PetBehavior(id: "perch_lounge", minFrames: 105, maxFrames: 150, weight: 2, cat: L("轻巧跳上书架顶层猫窝窝成一团打盹", "Hopped lightly onto the top shelf nest for a nap"), dog: L("窝在温暖地毯上仰头看木书架发呆", "Lounging on the warm rug, gazing up at the bookshelf")),
+                PetBehavior(id: "window_gaze", minFrames: 90, maxFrames: 130, weight: 2, cat: L("跳上观景窗台，托腮看窗外云卷云舒", "Perched on the windowsill watching clouds drift by"), dog: L("趴在观景窗下摇尾巴看窗外风景", "Watching the view under the window with a happy wag")),
+                PetBehavior(id: "stretch_yawn", minFrames: 62, maxFrames: 84, weight: 2, cat: L("伸了个大懒腰并打大哈欠", "Doing a big stretch and a sleepy yawn"), dog: L("前爪伸直大力伸懒腰", "Front paws out for a big satisfying stretch")),
+                PetBehavior(id: "groom_paw", minFrames: 75, maxFrames: 105, weight: 2, cat: L("抬起爪子认真洗脸理毛", "Lifting a paw to wash up neatly"), dog: L("抬后腿挠挠耳朵", "Giving an ear a quick scratch")),
+                PetBehavior(id: "dream_bubble", minFrames: 85, maxFrames: 120, weight: 2, cat: L("睡梦中蹬腿，梦到金色小鱼干", "Kicking in its sleep, dreaming of golden fish snacks"), dog: L("迷糊打盹，梦到一根大骨头", "Dozing off and dreaming of a giant bone")),
+                PetBehavior(id: "curious_patrol", minFrames: 100, maxFrames: 130, weight: 2, cat: L("踱步巡视胡桃木书桌，顺便看一眼窗外", "Pacing the walnut desk on patrol with a glance outside"), dog: L("绕着桌面台灯与盆栽好奇闻来闻去", "Curiously sniffing around the desk lamp and houseplant"))
+            ] + cozySleepBehaviors + catExclusiveBehaviors + dogExclusiveBehaviors,
+            .aiCoding: [
+                PetBehavior(id: "turbo_bongo", minFrames: 95, maxFrames: 140, weight: 3, cat: L("戴极客墨镜双爪残影狂敲键盘", "Shades on, paws blurring across the keyboard at warp speed"), dog: L("前爪狂刨机械键盘，耳朵跟节奏抖", "Pounding the mechanical keyboard with ears bouncing to the beat")),
+                PetBehavior(id: "sip_coffee", minFrames: 75, maxFrames: 95, weight: 2, cat: L("单爪举起手冲热美式抿一口提神", "Lifting a pour-over coffee for a quick focus boost"), dog: L("端起暖屋热咖啡杯喝一口继续肝", "Taking a sip of hot coffee to power through the sprint")),
+                PetBehavior(id: "thinking_chin", minFrames: 70, maxFrames: 95, weight: 2, cat: L("托腮盯屏幕思考，灵光一现敲回车", "Chin on paw pondering the screen — aha! Hits Enter"), dog: L("歪头盯代码波形，突然想到解法", "Tilting its head at the code until a bright idea strikes")),
+                PetBehavior(id: "headbang_flow", minFrames: 80, maxFrames: 110, weight: 2, cat: L("进入心流状态，跟着节奏点头写码", "Locked into flow state, bobbing along while shipping code"), dog: L("进入心流模式，快乐晃头输出", "In total flow mode, happily bobbing along with every commit")),
+                PetBehavior(id: "bug_rage_mash", minFrames: 72, maxFrames: 92, weight: 2, cat: L("遇到棘手 Bug 双爪重拍，随后绿灯通过", "Slammed both paws on a tough bug — tests are green!"), dog: L("急得猛敲键盘，修完 Bug 得意吐舌", "Frantically smashing keys — bug squashed, proud blep!"))
+            ],
+            .localLLM: [
+                PetBehavior(id: "meditate_gaze", minFrames: 95, maxFrames: 135, weight: 3, cat: L("双眼微光紧盯悬浮全息数据毛线球", "Eyes glowing as it gazes into a floating holographic yarn orb"), dog: L("戴护目镜紧盯充能光球能量槽", "Goggles on, monitoring the charging energy orb")),
+                PetBehavior(id: "bat_hologram", minFrames: 70, maxFrames: 95, weight: 2, cat: L("忍不住伸爪拍了一下全息毛线球", "Couldn't resist batting the floating holographic yarn orb"), dog: L("凑近轻轻敲了敲悬浮光环", "Leaned in to gently tap the glowing holographic ring")),
+                PetBehavior(id: "levitate_float", minFrames: 75, maxFrames: 100, weight: 2, cat: L("算力满载，短暂进入低空悬浮冥想", "Compute maxed out — briefly levitating in deep meditation"), dog: L("能量场拉满，激动得原地浮空抖耳", "Energy field at 100% — floating excitedly with flapping ears")),
+                PetBehavior(id: "head_tilt", minFrames: 65, maxFrames: 88, weight: 2, cat: L("好奇歪头观察飘过的 Token 粒子", "Tilting its head curiously at drifting token particles"), dog: L("歪着脑袋听散热风扇高速呼啸", "Head tilted, listening to the cooling fans spin up"))
+            ],
+            .heavyBuild: [
+                PetBehavior(id: "haul_crates", minFrames: 110, maxFrames: 150, weight: 3, cat: L("戴小黄帽嫌弃地推容器小车搬砖", "Hard hat on, grumpily pushing a cart of build containers"), dog: L("戴小黄帽叼着数据包来回冲刺", "Hard hat on, sprinting back and forth hauling build crates")),
+                PetBehavior(id: "wipe_sweat", minFrames: 65, maxFrames: 85, weight: 2, cat: L("停下推车抬爪擦汗，叹了口气", "Pausing the cart to wipe its brow with a sigh"), dog: L("停下喘口气擦擦汗，干劲十足", "Catching its breath and wiping sweat, still fired up")),
+                PetBehavior(id: "crate_wobble", minFrames: 85, maxFrames: 110, weight: 2, cat: L("堆得太高的数据箱晃了晃，稳住扶好", "Tall stack of data crates wobbled — steadied just in time"), dog: L("一次叼起超大编译包晃晃悠悠狂奔", "Carrying an oversized build bundle at a wobbly sprint")),
+                PetBehavior(id: "inspect_rack", minFrames: 75, maxFrames: 100, weight: 2, cat: L("凑到木书架与窗台边巡检任务进度", "Checking build progress by the shelf and windowsill"), dog: L("跑到木书架和窗台边认真巡视状态", "Trotting over to the shelf to inspect task status"))
+            ],
+            .overheatOrMemAlert: [
+                PetBehavior(id: "bristle_panic", minFrames: 85, maxFrames: 120, weight: 3, cat: L("炸毛弓背吐舌哈气，警灯闪烁", "Fur puffed up and panting under flashing warning lights"), dog: L("对着警灯汪汪示警，拍拍桌面提醒降温", "Barking at the warning light and tapping the desk to cool down")),
+                PetBehavior(id: "hug_fan", minFrames: 80, maxFrames: 110, weight: 2, cat: L("凑到小风扇前猛吹，耳朵被风吹翻", "Huddled right in front of the desk fan, ears blown back"), dog: L("趴在小风扇前吐舌头迎风续命", "Plopped in front of the fan, soaking up the cool breeze")),
+                PetBehavior(id: "ice_pack", minFrames: 75, maxFrames: 100, weight: 2, cat: L("头顶一块像素冰袋物理降温", "Balancing a pixel ice pack on its head to chill out"), dog: L("叼来像素冰袋按在烫手的 Mac 旁", "Fetched a pixel ice pack to press beside the hot Mac")),
+                PetBehavior(id: "alarm_pace", minFrames: 80, maxFrames: 105, weight: 2, cat: L("在书桌边焦急来回踱步提醒降温", "Pacing anxiously along the desk — time to cool things down"), dog: L("在书桌边焦急转圈提醒释放内存", "Circling the desk anxiously — time to free some memory"))
+            ],
+            .networkBurst: [
+                PetBehavior(id: "leap_catch", minFrames: 95, maxFrames: 130, weight: 3, cat: L("纵身跃起扑抓窗边闪过的金色小鱼干", "Leaping to catch golden fish snacks zipping past the window"), dog: L("在地毯上狂奔追逐金色数据飞盘", "Dashing across the rug after a golden data frisbee")),
+                PetBehavior(id: "caught_trophy", minFrames: 75, maxFrames: 95, weight: 2, cat: L("一把扑住！得意叼着发光金色小鱼干", "Snagged it! Proudly holding a glowing golden fish snack"), dog: L("精准叼住金色飞盘，骄傲原地转圈", "Clean catch! Spinning proudly with the golden frisbee")),
+                PetBehavior(id: "zoomies_dash", minFrames: 80, maxFrames: 105, weight: 2, cat: L("跑酷模式开启，带出残影满屋冲刺", "Parkour mode engaged — leaving motion trails across the room"), dog: L("开启疯跑模式，在温暖地毯上带风冲刺", "Full zoomies engaged, tearing across the cozy rug")),
+                PetBehavior(id: "watch_conduit", minFrames: 68, maxFrames: 92, weight: 2, cat: L("仰头紧盯飘过的金色高速数据流", "Looking up in awe at the golden high-speed data stream"), dog: L("仰头左右追视头顶飞驰的数据包", "Tracking zipping data packets overhead left and right"))
+            ],
+            .watchingVideo: [
+                PetBehavior(id: "popcorn_chill", minFrames: 95, maxFrames: 135, weight: 3, cat: L("捧着红白条爆米花桶，边吃边追剧", "Clutching a striped popcorn bucket, munching through the show"), dog: L("抱着爆米花桶紧盯桌面小影院", "Hugging a popcorn tub, glued to the desk mini-theater")),
+                PetBehavior(id: "giggle_watch", minFrames: 72, maxFrames: 96, weight: 2, cat: L("看到精彩处眯眼偷笑，尾巴跟着晃", "Giggling at the best part with a swaying tail"), dog: L("看得开心吐舌摇尾巴，耳朵一抖一抖", "Enjoying the show with a happy tongue-out wag")),
+                PetBehavior(id: "sip_soda", minFrames: 75, maxFrames: 100, weight: 2, cat: L("咬着像素吸管猛吸一口冰可乐", "Slurping an iced cola through a pixel straw"), dog: L("端着影院汽水杯边喝边看片", "Sipping a movie soda while watching")),
+                PetBehavior(id: "sleepy_binge", minFrames: 75, maxFrames: 100, weight: 2, cat: L("刷剧刷到小鸡啄米，点头又惊醒", "Nodding off mid-episode, then jolting back awake"), dog: L("看视频犯困眯眼，听见音效立刻支棱", "Getting drowsy watching, then perking up at a sound cue"))
+            ],
+            .musicPlaying: [
+                PetBehavior(id: "vibe_headbob", minFrames: 95, maxFrames: 135, weight: 3, cat: L("戴上复古头戴耳机，跟着鼓点摇头晃脑", "Retro headphones on, bobbing its head to the beat"), dog: L("戴着头戴耳机踩节拍摇摆，音符乱飞", "Grooving in headphones while musical notes float by")),
+                PetBehavior(id: "dj_scratch", minFrames: 85, maxFrames: 115, weight: 2, cat: L("凑到书架黑胶唱机旁，单爪客串 DJ 搓碟", "Spinning guest DJ tracks on the bookshelf vinyl turntable"), dog: L("兴奋拍打黑胶唱盘，带节奏全场打碟", "Dropping beats on the vinyl deck with excited paws")),
+                PetBehavior(id: "paw_tap_beat", minFrames: 75, maxFrames: 105, weight: 2, cat: L("双爪敲木桌面打节拍，陶醉在 Lofi 律动里", "Tapping out a Lo-Fi rhythm on the walnut desk"), dog: L("前爪轮流踩节拍，尾巴甩成节拍器", "Stepping to the beat with its tail as a metronome")),
+                PetBehavior(id: "sing_along", minFrames: 72, maxFrames: 96, weight: 2, cat: L("闭眼陶醉跟着副歌哼唱，飘出音符串", "Eyes closed, humming along to the chorus"), dog: L("仰头闭眼深情跟唱，尾巴欢快摆动", "Head tilted up, singing along soulfully to the track"))
+            ],
+            .offline: [
+                PetBehavior(id: "huddle_wait", minFrames: 95, maxFrames: 140, weight: 3, cat: L("缩在地毯角落冒问号，等待主机心跳", "Huddled on the rug with a question mark, waiting for a signal"), dog: L("委屈趴在书房地毯边等主人回来", "Waiting patiently by the study rug for the host to return")),
+                PetBehavior(id: "paw_screen", minFrames: 75, maxFrames: 100, weight: 2, cat: L("走去轻轻拍了两下待机显示器", "Walked over to gently tap the sleeping monitor"), dog: L("凑近屏幕闻了闻又拍拍书桌", "Sniffed the quiet screen and nudged the desk")),
+                PetBehavior(id: "sigh_sleep", minFrames: 85, maxFrames: 120, weight: 2, cat: L("叹了口小气，蜷成一团耐心等待", "Let out a tiny sigh and curled up to wait"), dog: L("耳朵耷拉下来轻轻叹气继续守候", "Ears drooping slightly, sighing softly while keeping watch"))
+            ]
+        ]
+    }
 
     public init(initialState: PetActivityState = .idle, species: PetSpecies = .cat) {
         self.currentState = initialState
@@ -359,7 +412,7 @@ public struct PetDirector: Sendable {
         self.toY = anchor.1
         self.currentZone = RoomZone.nearestZone(x: anchor.0, y: anchor.1)
         self.behavior = Self.behaviorPools[initialState]?.first
-            ?? PetBehavior(id: "nap_loaf", minFrames: 110, maxFrames: 160, weight: 1, cat: "打盹中", dog: "守候中")
+            ?? PetBehavior(id: "nap_loaf", minFrames: 110, maxFrames: 160, weight: 1, cat: L("打盹中", "Napping"), dog: L("守候中", "Standing by"))
     }
 
     public static func anchor(for state: PetActivityState, species: PetSpecies) -> (Double, Double) {
@@ -759,35 +812,47 @@ public struct PetDirector: Sendable {
 
     public var narrative: String {
         if isPickedUp {
-            return species == .dog ? "被主人轻轻抱起，四爪悬空开心晃悠" : "被主人拎在半空，四只小爪轻轻蹬空气"
+            return species == .dog
+                ? L("被主人轻轻抱起，四爪悬空开心晃悠", "Lifted gently in the air, happily dangling all four paws")
+                : L("被主人拎在半空，四只小爪轻轻蹬空气", "Scooped up mid-air, gently paddling tiny paws")
         }
         if activeDrinkTimer > 0 {
             if activeDrinkIsTea {
-                return species == .dog ? "捧着温热抹茶杯小口啜饮，尾巴悠闲轻摆" : "双手捧起热抹茶杯轻轻吹热气，眯眼啜饮"
+                return species == .dog
+                    ? L("捧着温热抹茶杯小口啜饮，尾巴悠闲轻摆", "Sipping warm matcha with a relaxed wagging tail")
+                    : L("双手捧起热抹茶杯轻轻吹热气，眯眼啜饮", "Holding a warm matcha bowl, gently blowing steam and sipping")
             } else {
-                return species == .dog ? "捧着刚泡好的手冲咖啡提神，精神满满" : "捧起暖屋手冲咖啡吹着热气小口品尝"
+                return species == .dog
+                    ? L("捧着刚泡好的手冲咖啡提神，精神满满", "Sipping freshly brewed pour-over coffee, full of energy")
+                    : L("捧起暖屋手冲咖啡吹着热气小口品尝", "Enjoying a freshly brewed cup of pour-over coffee")
             }
         }
         if ballPounceTimer > 0 {
-            return species == .dog ? "猛地前扑一爪把毛线球拍飞！" : "压低身子一爪拍飞毛线球，满眼星光！"
+            return species == .dog
+                ? L("猛地前扑一爪把毛线球拍飞！", "Pounced forward and sent the yarn ball flying!")
+                : L("压低身子一爪拍飞毛线球，满眼星光！", "Crouched and swatted the yarn ball with starry eyes!")
         }
         if ballPlayTimer > 0 {
-            return species == .dog ? "撒欢追着弹跳毛线球满地毯扑抓！" : "瞳孔放大，在地毯上全力追扑弹跳毛线球！"
+            return species == .dog
+                ? L("撒欢追着弹跳毛线球满地毯扑抓！", "Zooming across the rug chasing the bouncing yarn ball!")
+                : L("瞳孔放大，在地毯上全力追扑弹跳毛线球！", "Eyes wide, going all-out chasing the bouncing yarn ball!")
         }
         if ballHappyRestTimer > 0 {
-            return species == .dog ? "玩球玩得超开心，吐舌喘气摇尾巴" : "玩够毛线球啦，趴在球旁眯眼满足喘气"
+            return species == .dog
+                ? L("玩球玩得超开心，吐舌喘气摇尾巴", "Had a blast playing ball, panting happily with a wagging tail")
+                : L("玩够毛线球啦，趴在球旁眯眼满足喘气", "Tuckered out from yarn play, resting happily beside the ball")
         }
         if isForceSleeping && currentState != .overheatOrMemAlert && currentState != .offline {
-            return "小憩时间到～蜷成团陪你眯一会儿 Zzz"
+            return L("小憩时间到～蜷成团陪你眯一会儿 Zzz", "Break time — curled up for a cozy catnap with you Zzz")
         }
         if wakeUpNarrativeTimer > 0 && currentState != .overheatOrMemAlert && currentState != .offline {
-            return "小憩结束！伸个懒腰继续陪你～"
+            return L("小憩结束！伸个懒腰继续陪你～", "Break's over! Big stretch, ready to keep you company")
         }
         if phase == .notice || phase == .moving {
             if let zone = pendingZoneTarget {
-                return "轻巧前往\(zone.displayName)…"
+                return L("轻巧前往\(zone.displayName)…", "Heading over to the \(zone.displayName)…")
             }
-            return "切换至 \(targetState.displayName)…"
+            return L("切换至 \(targetState.displayName)…", "Switching to \(targetState.displayName)…")
         }
         if isShowcasingSpeciesBehavior, let sb = speciesShowcaseBehavior {
             return narrativeText(for: sb)
@@ -795,25 +860,49 @@ public struct PetDirector: Sendable {
         if isUserRelaxing, let zone = userPinnedZone {
             switch zone {
             case .desk:
-                return species == .dog ? "乖巧坐在胡桃木书桌旁陪着你，开心摇尾巴" : "乖巧趴在书桌 Mac 旁陪着你，轻轻摇尾巴"
+                return species == .dog
+                    ? L("乖巧坐在胡桃木书桌旁陪着你，开心摇尾巴", "Sitting right by the walnut desk keeping you company")
+                    : L("乖巧趴在书桌 Mac 旁陪着你，轻轻摇尾巴", "Cozying up beside your Mac on the desk, tail swaying gently")
             case .perch:
-                return (species == .dog || species == .capybara) ? "窝在书架旁的软垫上惬意小憩" : "蜷在木书架顶层软垫猫窝里眯眼打盹"
+                return (species == .dog || species == .capybara)
+                    ? L("窝在书架旁的软垫上惬意小憩", "Lounging on the soft cushion by the bookshelf")
+                    : L("蜷在木书架顶层软垫猫窝里眯眼打盹", "Curled up in the top shelf plush nest for a cozy snooze")
             case .windowsill:
-                return species == .dog ? "趴在观景飘窗边吹风看云，时不时回头看你" : "坐在暖阳飘窗台上看风景，尾巴悠闲晃荡"
+                return species == .dog
+                    ? L("趴在观景飘窗边吹风看云，时不时回头看你", "Enjoying the window breeze and clouds, glancing back at you")
+                    : L("坐在暖阳飘窗台上看风景，尾巴悠闲晃荡", "Watching the view from the sunny windowsill with a swaying tail")
             case .rug:
-                return species == .dog ? "在温暖编织地毯上撒欢打滚等你摸摸" : "趴在编织地毯上舒展伸懒腰，满眼都是你"
+                return species == .dog
+                    ? L("在温暖编织地毯上撒欢打滚等你摸摸", "Rolling around on the woven rug waiting for pets")
+                    : L("趴在编织地毯上舒展伸懒腰，满眼都是你", "Stretching out on the woven rug, eyes locked on you")
             case .coffeeBar:
-                return species == .dog ? "守在暖屋手冲咖啡台旁闻着香气摇尾巴" : "坐在咖啡茶台边享受阵阵现磨咖啡香"
+                return species == .dog
+                    ? L("守在暖屋手冲咖啡台旁闻着香气摇尾巴", "Waiting by the pour-over bar, sniffing the fresh aroma")
+                    : L("坐在咖啡茶台边享受阵阵现磨咖啡香", "Relaxing by the coffee bar enjoying the fresh roast aroma")
             }
         }
         return narrativeText(for: behavior)
     }
 
     private func narrativeText(for item: PetBehavior) -> String {
+        let fresh = latestBehavior(for: item)
         if species == .dog {
-            return item.dogNarrative.isEmpty ? item.catNarrative : item.dogNarrative
+            return fresh.dogNarrative.isEmpty ? fresh.catNarrative : fresh.dogNarrative
         }
-        return item.catNarrative.isEmpty ? item.dogNarrative : item.catNarrative
+        return fresh.catNarrative.isEmpty ? fresh.dogNarrative : fresh.catNarrative
+    }
+
+    private func latestBehavior(for item: PetBehavior) -> PetBehavior {
+        if let pool = Self.behaviorPools[currentState],
+           let found = pool.first(where: { $0.id == item.id }) {
+            return found
+        }
+        if let found = Self.cozySleepBehaviors.first(where: { $0.id == item.id })
+            ?? Self.catExclusiveBehaviors.first(where: { $0.id == item.id })
+            ?? Self.dogExclusiveBehaviors.first(where: { $0.id == item.id }) {
+            return found
+        }
+        return item
     }
 
     // MARK: - Main Per-Frame Simulation Step

@@ -24,13 +24,14 @@ struct PetPhotoCustomizationSection: View {
     private var woodInkSecondary: Color { theme.isDark ? Color(hex: 0xD6B892) : Color(hex: 0x6E472B) }
 
     var body: some View {
+        let _ = controller.appLanguage
         VStack(spacing: 0) {
             // Warm Walnut Header Bar
             HStack(spacing: 8) {
                 Image(systemName: "camera.fill")
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Color(hex: 0xFBBF24))
-                Text("拍照定制像素宠")
+                Text(L("拍照定制像素宠", "Photo-to-Pixel Pet"))
                     .font(.system(size: 13.5, weight: .bold))
                     .foregroundStyle(Color(hex: 0xFEF3C7))
                 Spacer()
@@ -38,7 +39,7 @@ struct PetPhotoCustomizationSection: View {
                     Image(systemName: "lock.shield.fill")
                         .font(.system(size: 10))
                         .foregroundStyle(Color(hex: 0xE5B567))
-                    Text("本机离线识别 · 照片不上传不保存")
+                    Text(L("本机离线识别 · 照片不上传不保存", "On-device only · Photos never uploaded or saved"))
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(Color(hex: 0xD6B892))
                 }
@@ -81,7 +82,7 @@ struct PetPhotoCustomizationSection: View {
                                 Image(systemName: "photo.badge.plus")
                                     .font(.system(size: 20, weight: .medium))
                                     .foregroundStyle(Color(hex: 0xE5B567))
-                                Text("点击选图")
+                                Text(L("点击选图", "Choose Photo"))
                                     .font(.system(size: 9.5, weight: .semibold))
                                     .foregroundStyle(woodInkSecondary)
                             }
@@ -94,14 +95,15 @@ struct PetPhotoCustomizationSection: View {
 
                 // 2. Unified 3-Row Form
                 VStack(alignment: .leading, spacing: 9) {
-                    Text("选择自家猫狗照片，本机自动抠图识别毛色、花纹与五官并生成像素形象，可在下方继续微调。")
+                    Text(L("选择自家猫狗照片，本机自动抠图识别毛色、花纹与五官并生成像素形象，可在下方继续微调。", "Pick a photo of your pet — on-device Vision extracts fur colors, markings & features into a pixel buddy you can fine-tune below."))
                         .font(.system(size: 11.5))
                         .foregroundStyle(woodInkPrimary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     HStack(alignment: .center, spacing: 14) {
                         HStack(spacing: 6) {
-                            Text("名字")
+                            Text(L("名字", "Name"))
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .foregroundStyle(woodInkSecondary)
                             TextField(controller.genome.name, text: $petNameDraft)
@@ -119,14 +121,14 @@ struct PetPhotoCustomizationSection: View {
                         }
 
                         HStack(spacing: 5) {
-                            Text("物种")
+                            Text(L("物种", "Species"))
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .foregroundStyle(woodInkSecondary)
-                            speciesPill(nil, title: "自动")
-                            speciesPill(.cat, title: "猫")
-                            speciesPill(.dog, title: "狗")
-                            speciesPill(.redPanda, title: "小熊猫")
-                            speciesPill(.capybara, title: "水豚")
+                            speciesPill(nil, title: L("自动", "Auto"))
+                            speciesPill(.cat, title: L("猫", "Cat"))
+                            speciesPill(.dog, title: L("狗", "Dog"))
+                            speciesPill(.redPanda, title: L("小熊猫", "Red Panda"))
+                            speciesPill(.capybara, title: L("水豚", "Capybara"))
                         }
                     }
 
@@ -137,7 +139,7 @@ struct PetPhotoCustomizationSection: View {
                             HStack(spacing: 5.5) {
                                 Image(systemName: controller.isAnalyzingPetPhoto ? "hourglass" : "camera.viewfinder")
                                     .font(.system(size: 11, weight: .bold))
-                                Text(controller.isAnalyzingPetPhoto ? "正在识别…" : "选择照片生成")
+                                Text(controller.isAnalyzingPetPhoto ? L("正在识别…", "Analyzing…") : L("选择照片生成", "Generate from Photo"))
                                     .font(.system(size: 11.5, weight: .bold))
                             }
                             .foregroundStyle(Color(hex: 0x3B2314))
@@ -209,9 +211,9 @@ struct PetPhotoCustomizationSection: View {
 
                         if let res = controller.aiCustomizationResult {
                             HStack(spacing: 5) {
-                                extractedSwatch(res.genome.palette.primaryFur, label: "主色")
-                                extractedSwatch(res.genome.palette.bellyFur, label: "胸腹")
-                                extractedSwatch(res.genome.palette.eyes, label: "瞳色")
+                                extractedSwatch(res.genome.palette.primaryFur, label: L("主色", "Fur"))
+                                extractedSwatch(res.genome.palette.bellyFur, label: L("胸腹", "Belly"))
+                                extractedSwatch(res.genome.palette.eyes, label: L("瞳色", "Eyes"))
                             }
 
                             Text(res.paletteSummary)
@@ -222,7 +224,7 @@ struct PetPhotoCustomizationSection: View {
                             Button {
                                 controller.applyAIPetResult(res)
                             } label: {
-                                Text("应用到暖屋与菜单栏")
+                                Text(L("应用到暖屋与菜单栏", "Apply to Room & Bar"))
                                     .font(.system(size: 10.5, weight: .bold))
                                     .foregroundStyle(Color(hex: 0xFEF3C7))
                                     .padding(.horizontal, 10)
@@ -237,7 +239,7 @@ struct PetPhotoCustomizationSection: View {
                             }
                             .buttonStyle(.plain)
                         } else {
-                            Text("当前值班头像预览\n选图后自动识别毛色与五官")
+                            Text(L("当前值班头像预览\n选图后自动识别毛色与五官", "Current pet preview\nPick a photo to extract coat & features"))
                                 .font(.system(size: 10))
                                 .foregroundStyle(woodInkSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -301,14 +303,14 @@ struct PetPhotoCustomizationSection: View {
 
     private func openPetPhotoPicker() {
         let panel = NSOpenPanel()
-        panel.title = "选择自家猫狗照片（本机离线识别 · 照片不上传不保存）"
+        panel.title = L("选择自家猫狗照片（本机离线识别 · 照片不上传不保存）", "Choose a Pet Photo (On-device only · Never uploaded or saved)")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.allowedContentTypes = [.png, .jpeg, .heic]
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard let rawData = try? Data(contentsOf: url) else {
-            controller.aiStudioStatusMessage = "无法读取所选图片文件"
+            controller.aiStudioStatusMessage = L("无法读取所选图片文件", "Could not read the selected image file")
             return
         }
 

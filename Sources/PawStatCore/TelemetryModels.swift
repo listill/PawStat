@@ -15,15 +15,15 @@ public enum PetActivityState: String, Codable, Sendable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .offline: return "信号中断"
-        case .overheatOrMemAlert: return "内存告急 / 高温预警"
-        case .localLLM: return "本地大模型推理"
-        case .aiCoding: return "AI Coding 狂飙"
-        case .heavyBuild: return "编译 / 容器搬砖"
-        case .networkBurst: return "网络狂飙"
-        case .watchingVideo: return "浏览器看视频"
-        case .musicPlaying: return "电脑放歌中"
-        case .idle: return "摸鱼待机"
+        case .offline: return L("信号中断", "Offline")
+        case .overheatOrMemAlert: return L("内存告急 / 高温预警", "Memory / Thermal Alert")
+        case .localLLM: return L("本地大模型推理", "Local LLM Inference")
+        case .aiCoding: return L("AI Coding 狂飙", "AI Coding Sprint")
+        case .heavyBuild: return L("编译 / 容器搬砖", "Build & Containers")
+        case .networkBurst: return L("网络狂飙", "Network Burst")
+        case .watchingVideo: return L("浏览器看视频", "Watching Video")
+        case .musicPlaying: return L("电脑放歌中", "Music Playing")
+        case .idle: return L("摸鱼待机", "Cozy Idle")
         }
     }
 
@@ -435,15 +435,15 @@ public struct BluetoothBatteryDevice: Codable, Sendable, Equatable, Identifiable
         case .airPodsGen3Or4: return "AirPods"
         case .airPods: return "AirPods"
         case .airPodsMax: return "AirPods Max"
-        case .beatsEarbuds: return "Beats 耳机"
-        case .beatsHeadphones: return "Beats 头戴式"
-        case .headphones: return "蓝牙耳机"
-        case .keyboard: return "蓝牙键盘"
-        case .mouse: return "蓝牙鼠标"
-        case .trackpad: return "触控板"
-        case .gamepad: return "游戏手柄"
-        case .speaker: return "蓝牙音箱"
-        case .other: return "蓝牙外设"
+        case .beatsEarbuds: return L("Beats 耳机", "Beats Earbuds")
+        case .beatsHeadphones: return L("Beats 头戴式", "Beats Headphones")
+        case .headphones: return L("蓝牙耳机", "Bluetooth Headphones")
+        case .keyboard: return L("蓝牙键盘", "Bluetooth Keyboard")
+        case .mouse: return L("蓝牙鼠标", "Bluetooth Mouse")
+        case .trackpad: return L("触控板", "Trackpad")
+        case .gamepad: return L("游戏手柄", "Game Controller")
+        case .speaker: return L("蓝牙音箱", "Bluetooth Speaker")
+        case .other: return L("蓝牙外设", "Bluetooth Device")
         }
     }
 
@@ -597,64 +597,64 @@ public struct BluetoothBatteryDevice: Codable, Sendable, Equatable, Identifiable
             return (.beatsEarbuds, "Powerbeats Pro")
         }
         if lowerName.contains("beats studio") || lowerName.contains("beats solo") {
-            return (.beatsHeadphones, "Beats 头戴式")
+            return (.beatsHeadphones, L("Beats 头戴式", "Beats Headphones"))
         }
         if lowerName.contains("beats") {
-            return (.beatsEarbuds, "Beats 耳机")
+            return (.beatsEarbuds, L("Beats 耳机", "Beats Earbuds"))
         }
 
         // 3. Bluetooth minorType from `SPBluetoothDataType`
         if let minor = minorType?.lowercased(), !minor.isEmpty {
             if minor.contains("keyboard") {
-                return (.keyboard, "蓝牙键盘")
+                return (.keyboard, L("蓝牙键盘", "Bluetooth Keyboard"))
             }
             if minor.contains("trackpad") {
-                return (.trackpad, "触控板")
+                return (.trackpad, L("触控板", "Trackpad"))
             }
             if minor.contains("mouse") {
-                return (.mouse, "蓝牙鼠标")
+                return (.mouse, L("蓝牙鼠标", "Bluetooth Mouse"))
             }
             if minor.contains("headphone") || minor.contains("headset") || minor.contains("earbud") {
-                return (.headphones, "蓝牙耳机")
+                return (.headphones, L("蓝牙耳机", "Bluetooth Headphones"))
             }
             if minor.contains("gamepad") || minor.contains("joystick") || minor.contains("controller") {
-                return (.gamepad, "游戏手柄")
+                return (.gamepad, L("游戏手柄", "Game Controller"))
             }
             if minor.contains("speaker") || minor.contains("loudspeaker") || minor.contains("audio") {
-                return (.speaker, "蓝牙音箱")
+                return (.speaker, L("蓝牙音箱", "Bluetooth Speaker"))
             }
         }
 
         // 4. Name-based fallback heuristics for third-party BLE peripherals
         let trackpadHints = ["trackpad", "触控板"]
         if trackpadHints.contains(where: { lowerName.contains($0) }) {
-            return (.trackpad, "触控板")
+            return (.trackpad, L("触控板", "Trackpad"))
         }
         let keyboardHints = [
             "keyboard", "keychron", "hhkb", "mchose", "nuphy", "lofree",
             "mx keys", "k380", "k87", "anne pro", "filco", "leopold", "键盘"
         ]
         if keyboardHints.contains(where: { lowerName.contains($0) }) {
-            return (.keyboard, "蓝牙键盘")
+            return (.keyboard, L("蓝牙键盘", "Bluetooth Keyboard"))
         }
         let mouseHints = [
             "mouse", "mx master", "mx anywhere", "mx vertical", "mx ergo",
             "deathadder", "viper", "basilisk", "superlight", "g pro", "g304", "g502", "鼠标"
         ]
         if mouseHints.contains(where: { lowerName.contains($0) }) {
-            return (.mouse, "蓝牙鼠标")
+            return (.mouse, L("蓝牙鼠标", "Bluetooth Mouse"))
         }
         let gamepadHints = ["dualsense", "dualshock", "xbox", "pro controller", "joy-con", "8bitdo", "gamepad", "手柄"]
         if gamepadHints.contains(where: { lowerName.contains($0) }) {
-            return (.gamepad, "游戏手柄")
+            return (.gamepad, L("游戏手柄", "Game Controller"))
         }
         let headphoneHints = ["headphone", "wh-1000", "wf-1000", "quietcomfort", "earbuds", "freebuds", "buds", "耳机"]
         if headphoneHints.contains(where: { lowerName.contains($0) }) {
-            return (.headphones, "蓝牙耳机")
+            return (.headphones, L("蓝牙耳机", "Bluetooth Headphones"))
         }
         let speakerHints = ["homepod", "speaker", "soundlink", "marshall", "jbl", "sonos", "音箱"]
         if speakerHints.contains(where: { lowerName.contains($0) }) {
-            return (.speaker, "蓝牙音箱")
+            return (.speaker, L("蓝牙音箱", "Bluetooth Speaker"))
         }
 
         return (.other, nil)
@@ -688,17 +688,17 @@ public enum FanControlMode: String, Codable, Sendable, CaseIterable, Identifiabl
 
     public var displayName: String {
         switch self {
-        case .auto: return "系统自动"
-        case .manual: return "手动定速"
-        case .curve: return "温控曲线"
+        case .auto: return L("系统自动", "System Auto")
+        case .manual: return L("手动定速", "Manual RPM")
+        case .curve: return L("温控曲线", "Temp Curve")
         }
     }
 
     public var shortLabel: String {
         switch self {
-        case .auto: return "自动"
-        case .manual: return "手动"
-        case .curve: return "曲线"
+        case .auto: return L("自动", "Auto")
+        case .manual: return L("手动", "Manual")
+        case .curve: return L("曲线", "Curve")
         }
     }
 }
@@ -726,40 +726,46 @@ public struct FanCurvePreset: Sendable, Equatable, Identifiable {
         self.points = points
     }
 
-    public static let quiet = FanCurvePreset(
-        id: "quiet",
-        name: "安静办公",
-        points: [
-            FanCurvePoint(id: 0, tempCelsius: 45, speedPercent: 15),
-            FanCurvePoint(id: 1, tempCelsius: 62, speedPercent: 32),
-            FanCurvePoint(id: 2, tempCelsius: 76, speedPercent: 60),
-            FanCurvePoint(id: 3, tempCelsius: 90, speedPercent: 95)
-        ]
-    )
+    public static var quiet: FanCurvePreset {
+        FanCurvePreset(
+            id: "quiet",
+            name: L("安静办公", "Quiet"),
+            points: [
+                FanCurvePoint(id: 0, tempCelsius: 45, speedPercent: 15),
+                FanCurvePoint(id: 1, tempCelsius: 62, speedPercent: 32),
+                FanCurvePoint(id: 2, tempCelsius: 76, speedPercent: 60),
+                FanCurvePoint(id: 3, tempCelsius: 90, speedPercent: 95)
+            ]
+        )
+    }
 
-    public static let balanced = FanCurvePreset(
-        id: "balanced",
-        name: "均衡散热",
-        points: [
-            FanCurvePoint(id: 0, tempCelsius: 42, speedPercent: 22),
-            FanCurvePoint(id: 1, tempCelsius: 58, speedPercent: 45),
-            FanCurvePoint(id: 2, tempCelsius: 72, speedPercent: 72),
-            FanCurvePoint(id: 3, tempCelsius: 85, speedPercent: 100)
-        ]
-    )
+    public static var balanced: FanCurvePreset {
+        FanCurvePreset(
+            id: "balanced",
+            name: L("均衡散热", "Balanced"),
+            points: [
+                FanCurvePoint(id: 0, tempCelsius: 42, speedPercent: 22),
+                FanCurvePoint(id: 1, tempCelsius: 58, speedPercent: 45),
+                FanCurvePoint(id: 2, tempCelsius: 72, speedPercent: 72),
+                FanCurvePoint(id: 3, tempCelsius: 85, speedPercent: 100)
+            ]
+        )
+    }
 
-    public static let turbo = FanCurvePreset(
-        id: "turbo",
-        name: "满血强冷",
-        points: [
-            FanCurvePoint(id: 0, tempCelsius: 38, speedPercent: 38),
-            FanCurvePoint(id: 1, tempCelsius: 52, speedPercent: 65),
-            FanCurvePoint(id: 2, tempCelsius: 66, speedPercent: 88),
-            FanCurvePoint(id: 3, tempCelsius: 78, speedPercent: 100)
-        ]
-    )
+    public static var turbo: FanCurvePreset {
+        FanCurvePreset(
+            id: "turbo",
+            name: L("满血强冷", "Turbo"),
+            points: [
+                FanCurvePoint(id: 0, tempCelsius: 38, speedPercent: 38),
+                FanCurvePoint(id: 1, tempCelsius: 52, speedPercent: 65),
+                FanCurvePoint(id: 2, tempCelsius: 66, speedPercent: 88),
+                FanCurvePoint(id: 3, tempCelsius: 78, speedPercent: 100)
+            ]
+        )
+    }
 
-    public static let allPresets: [FanCurvePreset] = [.quiet, .balanced, .turbo]
+    public static var allPresets: [FanCurvePreset] { [.quiet, .balanced, .turbo] }
 }
 
 public struct FanMetrics: Codable, Sendable, Equatable, Identifiable {
@@ -877,14 +883,14 @@ public enum ProcessSortMode: String, CaseIterable, Identifiable, Codable, Sendab
 
     public var displayName: String {
         switch self {
-        case .memory: return "按内存"
-        case .cpu: return "按 CPU"
+        case .memory: return L("按内存", "By Memory")
+        case .cpu: return L("按 CPU", "By CPU")
         }
     }
 
     public var shortLabel: String {
         switch self {
-        case .memory: return "内存"
+        case .memory: return L("内存", "RAM")
         case .cpu: return "CPU"
         }
     }
@@ -1084,10 +1090,13 @@ public enum ByteFormatter {
     }
 
     public static func formatUptime(_ seconds: Int64) -> String {
-        if seconds <= 0 { return "信号中断" }
+        if seconds <= 0 { return L("信号中断", "Offline") }
         let d = seconds / 86400
         let h = (seconds % 86400) / 3600
         let m = (seconds % 3600) / 60
-        return String(format: "%d天 %02d时 %02d分", d, h, m)
+        return L(
+            String(format: "%d天 %02d时 %02d分", d, h, m),
+            String(format: "%dd %02dh %02dm", d, h, m)
+        )
     }
 }

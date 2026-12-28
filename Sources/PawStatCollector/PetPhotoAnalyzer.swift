@@ -12,7 +12,7 @@ public enum PetPhotoAnalyzer {
     /// Backward-compatible entry point forwarding to `analyzeLocally`.
     public static func extractLocally(
         fromImageData data: Data,
-        petName: String = "我的小宠",
+        petName: String = L("我的小宠", "My Pet"),
         preferredSpecies: PetSpecies = .cat
     ) -> AIPetCustomizationResult? {
         analyzeLocally(fromImageData: data, petName: petName, preferredSpecies: preferredSpecies)
@@ -178,7 +178,7 @@ public enum PetPhotoAnalyzer {
     /// returning a tailored `PetGenome` v2 and synthesized 32×32 PNG duty badge.
     public static func analyzeLocally(
         fromImageData data: Data,
-        petName: String = "我的小宠",
+        petName: String = L("我的小宠", "My Pet"),
         preferredSpecies: PetSpecies? = nil
     ) -> AIPetCustomizationResult? {
         guard !data.isEmpty,
@@ -315,7 +315,7 @@ public enum PetPhotoAnalyzer {
         if orangeRatio >= 0.10 && darkRatio >= 0.10 && whiteRatio >= 0.14 {
             // Calico (三花): orange + dark brown/black + white/cream
             pattern = "calico"
-            breedHint = species == .dog ? "三色柯基 / 斑点犬" : "三花猫"
+            breedHint = species == .dog ? L("三色柯基 / 斑点犬", "Tricolor Corgi / Spotted Dog") : L("三花猫", "Calico Cat")
             primaryFur = (whiteClusters.first?.rgb ?? RGB(r: 250, g: 244, b: 235)).harmonizedForPixelCoat()
             secondaryFur = (orangeClusters.first?.rgb ?? RGB(r: 234, g: 148, b: 70)).harmonizedForPixelCoat()
             bellyFur = RGB(r: 252, g: 249, b: 244)
@@ -324,7 +324,7 @@ public enum PetPhotoAnalyzer {
         } else if darkRatio >= 0.20 && whiteRatio >= 0.16 && orangeRatio < 0.10 {
             // Tuxedo / Bicolor (奶牛 / 边牧): crisp dark primary + bright white belly/secondary (NEVER muddy grey!)
             pattern = species == .dog ? "bicolor" : "tuxedo"
-            breedHint = species == .dog ? "边牧双色犬" : "奶牛猫"
+            breedHint = species == .dog ? L("边牧双色犬", "Border Collie Bicolor") : L("奶牛猫", "Tuxedo Cat")
             primaryFur = (darkClusters.first?.rgb ?? RGB(r: 36, g: 40, b: 50)).harmonizedForPixelCoat()
             let cleanWhite = (whiteClusters.first?.rgb ?? RGB(r: 248, g: 246, b: 242)).harmonizedForPixelCoat()
             secondaryFur = cleanWhite
@@ -334,7 +334,7 @@ public enum PetPhotoAnalyzer {
         } else if poseIndicatesPointed || clusterIndicatesPointed {
             // Siamese / Seal Point (重点色)
             pattern = "seal_point"
-            breedHint = species == .dog ? "奶油重点色犬" : "重点色猫"
+            breedHint = species == .dog ? L("奶油重点色犬", "Cream Point Dog") : L("重点色猫", "Seal Point Cat")
             primaryFur = (whiteClusters.first?.rgb ?? dominantCluster.rgb).harmonizedForPixelCoat()
             secondaryFur = (darkClusters.first?.rgb ?? RGB(r: 90, g: 64, b: 51)).harmonizedForPixelCoat()
             bellyFur = primaryFur.blended(with: RGB(r: 253, g: 248, b: 240), weight: 0.65)
@@ -343,14 +343,14 @@ public enum PetPhotoAnalyzer {
             let isOrangeTabby = orangeRatio >= 0.28 || dominantCluster.isWarmOrange
             pattern = (whiteRatio >= 0.12 || isOrangeTabby) ? "tabby_bicolor" : "tabby"
             if isOrangeTabby {
-                breedHint = species == .dog ? "柴犬风格" : "橘白虎斑猫"
+                breedHint = species == .dog ? L("柴犬风格", "Shiba Inu Style") : L("橘白虎斑猫", "Orange & White Tabby")
                 primaryFur = (orangeClusters.first?.rgb ?? dominantCluster.rgb).harmonizedForPixelCoat()
                 let darkerOrange = orangeClusters.dropFirst().first?.rgb
                     ?? clusters.first(where: { $0.lab.L < primaryFur.lab.L - 8.0 && $0.ratio >= 0.08 })?.rgb
                     ?? primaryFur.scaled(0.76)
                 secondaryFur = darkerOrange.harmonizedForPixelCoat()
             } else {
-                breedHint = species == .dog ? "虎斑纹萌犬" : "银灰虎斑猫"
+                breedHint = species == .dog ? L("虎斑纹萌犬", "Brindle Dog") : L("银灰虎斑猫", "Silver Tabby Cat")
                 primaryFur = dominantCluster.rgb.harmonizedForPixelCoat()
                 let stripeTone = clusters.dropFirst().first(where: { $0.lab.distance(to: dominantCluster.lab) >= 12.0 && !$0.isWhiteOrCream })?.rgb
                     ?? primaryFur.scaled(0.72)
@@ -375,17 +375,17 @@ public enum PetPhotoAnalyzer {
                     : primaryFur.blended(with: RGB(r: 247, g: 240, b: 228), weight: 0.72))).harmonizedForPixelCoat()
 
             if orangeRatio >= 0.35 || dominantCluster.isWarmOrange {
-                breedHint = species == .dog ? "柴犬风格" : "暖橘猫"
+                breedHint = species == .dog ? L("柴犬风格", "Shiba Inu Style") : L("暖橘猫", "Ginger Cat")
             } else if blueGreyRatio >= 0.45 || dominantCluster.isCoolBlueGrey {
-                breedHint = species == .dog ? "蓝灰萌犬" : "英短蓝猫"
+                breedHint = species == .dog ? L("蓝灰萌犬", "Blue-Grey Dog") : L("英短蓝猫", "British Shorthair Blue")
             } else if dominantCluster.isDark {
-                breedHint = species == .dog ? "黑柴 / 深色系犬" : "玄猫"
+                breedHint = species == .dog ? L("黑柴 / 深色系犬", "Black Shiba / Dark Dog") : L("玄猫", "Black Cat")
             } else if dominantCluster.isWhiteOrCream {
-                breedHint = species == .dog ? "萨摩耶 / 奶油犬" : "奶油白猫"
+                breedHint = species == .dog ? L("萨摩耶 / 奶油犬", "Samoyed / Cream Dog") : L("奶油白猫", "Cream White Cat")
             } else if dominantCluster.isWarmBrown {
-                breedHint = species == .dog ? "金毛暖棕犬" : "暖棕短毛猫"
+                breedHint = species == .dog ? L("金毛暖棕犬", "Golden Retriever Style") : L("暖棕短毛猫", "Warm Brown Shorthair")
             } else {
-                breedHint = species == .dog ? "田园萌犬" : "短毛萌猫"
+                breedHint = species == .dog ? L("田园萌犬", "Mixed Breed Dog") : L("短毛萌猫", "Domestic Shorthair")
             }
         }
 
@@ -464,7 +464,7 @@ public enum PetPhotoAnalyzer {
         }
 
         let cleanedName = petName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalName = cleanedName.isEmpty ? "我的小宠" : cleanedName
+        let finalName = cleanedName.isEmpty ? L("我的小宠", "My Pet") : cleanedName
         let bodyTemplate: String = {
             switch species {
             case .cat:
@@ -537,8 +537,13 @@ public enum PetPhotoAnalyzer {
         )
 
         let sourceTag = usedVisionSignal ? "local_vision" : "local_palette"
-        let prefixSummary = maskUsedVision ? "已自动抠图识别" : "已提取毛色特征"
-        let summary = "\(prefixSummary) · 主色 \(primaryFur.hex) / 配色 \(secondaryFur.hex) / 瞳色 \(eyeRGB.hex)"
+        let prefixSummary = maskUsedVision
+            ? L("已自动抠图识别", "Auto subject cutout")
+            : L("已提取毛色特征", "Coat palette extracted")
+        let summary = L(
+            "\(prefixSummary) · 主色 \(primaryFur.hex) / 配色 \(secondaryFur.hex) / 瞳色 \(eyeRGB.hex)",
+            "\(prefixSummary) · Primary \(primaryFur.hex) / Accent \(secondaryFur.hex) / Eyes \(eyeRGB.hex)"
+        )
         let confidence: Double = (maskUsedVision && poseSignals.detectedPose) ? 0.94 : (usedVisionSignal ? 0.90 : 0.85)
 
         return AIPetCustomizationResult(

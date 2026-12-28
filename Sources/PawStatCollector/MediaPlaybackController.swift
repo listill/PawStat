@@ -2,6 +2,7 @@
 import Foundation
 import AppKit
 import ApplicationServices
+import PawStatCore
 
 // MARK: - Media Control Result
 
@@ -49,7 +50,7 @@ public enum MediaPlaybackController {
         }
 
         // 2. Universal players (QQ 音乐 / 网易云音乐 / etc.): public NX_KEYTYPE_PLAY media key
-        let targetName = (trimmed?.isEmpty == false) ? trimmed! : "音乐 App"
+        let targetName = (trimmed?.isEmpty == false) ? trimmed! : L("音乐 App", "Music App")
         guard AXIsProcessTrusted() else {
             return .needsAccessibilityPermission(targetName)
         }

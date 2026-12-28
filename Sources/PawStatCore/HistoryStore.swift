@@ -13,11 +13,11 @@ public enum HistoryRange: String, CaseIterable, Identifiable, Codable, Sendable 
 
     public var displayLabel: String {
         switch self {
-        case .oneMinute: return "1分"
-        case .oneHour: return "1时"
-        case .twentyFourHours: return "24时"
-        case .sevenDays: return "7天"
-        case .thirtyDays: return "30天"
+        case .oneMinute: return L("1分", "1M")
+        case .oneHour: return L("1时", "1H")
+        case .twentyFourHours: return L("24时", "24H")
+        case .sevenDays: return L("7天", "7D")
+        case .thirtyDays: return L("30天", "30D")
         }
     }
 

@@ -115,6 +115,26 @@ struct FloatingPetVisualState: Equatable {
 @MainActor
 final class FloatingPetVisualModel: ObservableObject {
     @Published private(set) var state = FloatingPetVisualState()
+    @Published private(set) var languageRevision: Int = 0
+    nonisolated(unsafe) private var langObserver: NSObjectProtocol?
+
+    init() {
+        langObserver = NotificationCenter.default.addObserver(
+            forName: .pawStatLanguageDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.languageRevision &+= 1
+            }
+        }
+    }
+
+    deinit {
+        if let obs = langObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+    }
 
     func applyIfChanged(_ next: FloatingPetVisualState) {
         if state != next {
@@ -543,25 +563,25 @@ private struct FloatingPetPanelView: View {
 
     private var bottomStatusMicroPill: (dot: Color, text: String) {
         if vis.isPetBreakSleeping {
-            return (Color(hex: 0x38BDF8), "小憩 💤 \(vis.pomodoroLabel)")
+            return (Color(hex: 0x38BDF8), L("小憩 💤 \(vis.pomodoroLabel)", "Nap 💤 \(vis.pomodoroLabel)"))
         }
         if vis.isFocusActive {
-            return (Color(hex: 0xFBBF24), "专注 \(vis.pomodoroLabel) · \(vis.roundedTempC)°C")
+            return (Color(hex: 0xFBBF24), L("专注 \(vis.pomodoroLabel) · \(vis.roundedTempC)°C", "Focus \(vis.pomodoroLabel) · \(vis.roundedTempC)°C"))
         }
         if resolvedAction == .overheatAlert {
-            return (Color(hex: 0xF87171), "高温 \(vis.roundedTempC)°C · \(vis.roundedWatts)W")
+            return (Color(hex: 0xF87171), L("高温 \(vis.roundedTempC)°C · \(vis.roundedWatts)W", "Hot \(vis.roundedTempC)°C · \(vis.roundedWatts)W"))
         }
         if resolvedAction == .aiCoding {
-            return (Color(hex: 0x38BDF8), "写码 · \(vis.roundedCPUPercent)% · \(vis.roundedTempC)°C")
+            return (Color(hex: 0x38BDF8), L("写码 · \(vis.roundedCPUPercent)% · \(vis.roundedTempC)°C", "Code · \(vis.roundedCPUPercent)% · \(vis.roundedTempC)°C"))
         }
         if resolvedAction == .localLLM {
-            return (Color(hex: 0x2DD4BF), "炼丹 · \(vis.roundedWatts)W · \(vis.roundedTempC)°C")
+            return (Color(hex: 0x2DD4BF), L("炼丹 · \(vis.roundedWatts)W · \(vis.roundedTempC)°C", "LLM · \(vis.roundedWatts)W · \(vis.roundedTempC)°C"))
         }
         if resolvedAction == .heavyBuild {
-            return (Color(hex: 0xFBBF24), "构建 · \(vis.roundedCPUPercent)% · \(vis.roundedTempC)°C")
+            return (Color(hex: 0xFBBF24), L("构建 · \(vis.roundedCPUPercent)% · \(vis.roundedTempC)°C", "Build · \(vis.roundedCPUPercent)% · \(vis.roundedTempC)°C"))
         }
         if resolvedAction == .watchingVideo {
-            return (Color(hex: 0xFB7185), "追剧 · \(vis.roundedTempC)°C · \(vis.roundedWatts)W")
+            return (Color(hex: 0xFB7185), L("追剧 · \(vis.roundedTempC)°C · \(vis.roundedWatts)W", "Watch · \(vis.roundedTempC)°C · \(vis.roundedWatts)W"))
         }
         if let musicApp = vis.activeMusicAppName, !musicApp.isEmpty {
             return (Color(hex: 0x34D399), "♫ \(musicApp) · \(vis.roundedTempC)°C")
@@ -586,6 +606,7 @@ private struct FloatingPetPanelView: View {
     }
 
     var body: some View {
+        let _ = model.languageRevision
         Group {
             if vis.floatingPetMode == .miniPet {
                 miniPetContent
@@ -729,7 +750,7 @@ private struct FloatingPetPanelView: View {
         // Single-click: immediate petting with pixel heart burst + XP/bond
         controller.handlePetPetted()
         isPettedBurst = true
-        showBubble("\(controller.genome.name) 舒服地呼噜起来 ♥", durationMs: 2000)
+        showBubble(L("\(controller.genome.name) 舒服地呼噜起来 ♥", "\(controller.genome.name) purrs happily ♥"), durationMs: 2000)
         petBurstTask?.cancel()
         petBurstTask = Task {
             try? await Task.sleep(for: .milliseconds(1600))
@@ -746,25 +767,25 @@ private struct FloatingPetPanelView: View {
             ZStack {
                 if showDock {
                     HStack(spacing: 3.5) {
-                        dockEmojiBtn("🧶", help: "抛毛线球") {
+                        dockEmojiBtn("🧶", help: L("抛毛线球", "Toss Yarn Ball")) {
                             triggerUserAction(.playingBall, durationSeconds: 10, grantReward: true)
                         }
-                        dockEmojiBtn("🐾", help: "桌面漫步趴下") {
+                        dockEmojiBtn("🐾", help: L("桌面漫步趴下", "Stroll & Rest")) {
                             triggerUserAction(.strollAndRest, durationSeconds: 16)
                         }
-                        dockEmojiBtn("☕", help: "喝杯热饮") {
+                        dockEmojiBtn("☕", help: L("喝杯热饮", "Sip Warm Drink")) {
                             triggerUserAction(.sippingCoffee, durationSeconds: 7, grantReward: true)
                         }
-                        dockEmojiBtn("🎧", help: "戴耳机听歌") {
+                        dockEmojiBtn("🎧", help: L("戴耳机听歌", "Listen to Music")) {
                             triggerUserAction(.listeningMusic, durationSeconds: 8)
                         }
-                        dockEmojiBtn("🎲", help: "随机换玩法") {
+                        dockEmojiBtn("🎲", help: L("随机换玩法", "Random Action")) {
                             triggerRandomUserAction()
                         }
-                        dockSymbolBtn("house.fill", tint: Color(hex: 0xFCD34D), help: "切换迷你暖屋") {
+                        dockSymbolBtn("house.fill", tint: Color(hex: 0xFCD34D), help: L("切换迷你暖屋", "Switch to Mini Room")) {
                             controller.setFloatingPetMode(.miniRoom)
                         }
-                        dockSymbolBtn("xmark", tint: Color(hex: 0xDFC6AA), help: "收起悬浮小宠") {
+                        dockSymbolBtn("xmark", tint: Color(hex: 0xDFC6AA), help: L("收起悬浮小宠", "Hide Floating Pet")) {
                             controller.setFloatingPetEnabled(false)
                         }
                     }
@@ -776,10 +797,10 @@ private struct FloatingPetPanelView: View {
                 } else if vis.isPetBreakSleeping || vis.isFocusActive || vis.isPetCelebrating {
                     Text(
                         vis.isPetBreakSleeping
-                            ? "小憩 💤 \(vis.pomodoroLabel)"
+                            ? L("小憩 💤 \(vis.pomodoroLabel)", "Nap 💤 \(vis.pomodoroLabel)")
                             : (vis.isFocusActive
-                                ? "专注 \(vis.pomodoroLabel)"
-                                : "任务完成！")
+                                ? L("专注 \(vis.pomodoroLabel)", "Focus \(vis.pomodoroLabel)")
+                                : L("任务完成！", "Task Done!"))
                     )
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(vis.isPetBreakSleeping ? Color(hex: 0x86EFAC) : Color(hex: 0xFDE68A))
@@ -862,29 +883,29 @@ private struct FloatingPetPanelView: View {
         .frame(width: 214, height: 196)
         .background(Color.clear)
         .contextMenu {
-            Button("轻抚摸头") { handlePetTap() }
-            Button("抛毛线球") { triggerUserAction(.playingBall, durationSeconds: 10, grantReward: true) }
-            Button("桌面漫步趴下") { triggerUserAction(.strollAndRest, durationSeconds: 16) }
-            Button("递杯热咖啡 / 抹茶") { triggerUserAction(.sippingCoffee, durationSeconds: 7, grantReward: true) }
-            Button("戴耳机听歌") { triggerUserAction(.listeningMusic, durationSeconds: 8) }
-            Button("追扑小蝴蝶") { triggerUserAction(.chasingButterfly, durationSeconds: 7) }
-            Button("喂小零食") { triggerUserAction(.snackTime, durationSeconds: 6) }
-            Button("伸大懒腰") { triggerUserAction(.stretchYawn, durationSeconds: 6) }
-            Button("开心转圈") { triggerUserAction(.happySpin, durationSeconds: 6) }
-            Button("蜷缩打盹") { triggerUserAction(.curledNap, durationSeconds: 9) }
-            Button("随机换个动作") { triggerRandomUserAction() }
-            Menu("体验工作与摸鱼状态") {
-                Button("专注写码（键盘 + 赛博墨镜）") { triggerUserAction(.aiCoding, durationSeconds: 10) }
-                Button("本地炼丹（发光眼 + 算力星环）") { triggerUserAction(.localLLM, durationSeconds: 10) }
-                Button("搬砖构建（安全帽 + 构建块）") { triggerUserAction(.heavyBuild, durationSeconds: 10) }
-                Button("摸鱼追剧（爆米花桶）") { triggerUserAction(.watchingVideo, durationSeconds: 10) }
-                Button("高温降温（冰袋 + 汗滴）") { triggerUserAction(.overheatAlert, durationSeconds: 10) }
+            Button(L("轻抚摸头", "Pet Head")) { handlePetTap() }
+            Button(L("抛毛线球", "Toss Yarn Ball")) { triggerUserAction(.playingBall, durationSeconds: 10, grantReward: true) }
+            Button(L("桌面漫步趴下", "Stroll & Rest")) { triggerUserAction(.strollAndRest, durationSeconds: 16) }
+            Button(L("递杯热咖啡 / 抹茶", "Serve Coffee / Matcha")) { triggerUserAction(.sippingCoffee, durationSeconds: 7, grantReward: true) }
+            Button(L("戴耳机听歌", "Put on Headphones")) { triggerUserAction(.listeningMusic, durationSeconds: 8) }
+            Button(L("追扑小蝴蝶", "Chase Butterfly")) { triggerUserAction(.chasingButterfly, durationSeconds: 7) }
+            Button(L("喂小零食", "Give Treat")) { triggerUserAction(.snackTime, durationSeconds: 6) }
+            Button(L("伸大懒腰", "Big Stretch")) { triggerUserAction(.stretchYawn, durationSeconds: 6) }
+            Button(L("开心转圈", "Happy Spin")) { triggerUserAction(.happySpin, durationSeconds: 6) }
+            Button(L("蜷缩打盹", "Curl Up & Nap")) { triggerUserAction(.curledNap, durationSeconds: 9) }
+            Button(L("随机换个动作", "Random Action")) { triggerRandomUserAction() }
+            Menu(L("体验工作与摸鱼状态", "Preview Work & Break States")) {
+                Button(L("专注写码（键盘 + 赛博墨镜）", "AI Coding (Keyboard + Shades)")) { triggerUserAction(.aiCoding, durationSeconds: 10) }
+                Button(L("本地炼丹（发光眼 + 算力星环）", "Local LLM (Glow Eyes + Halo)")) { triggerUserAction(.localLLM, durationSeconds: 10) }
+                Button(L("搬砖构建（安全帽 + 构建块）", "Heavy Build (Hard Hat + Blocks)")) { triggerUserAction(.heavyBuild, durationSeconds: 10) }
+                Button(L("摸鱼追剧（爆米花桶）", "Watching Video (Popcorn)")) { triggerUserAction(.watchingVideo, durationSeconds: 10) }
+                Button(L("高温降温（冰袋 + 汗滴）", "Overheat Alert (Ice Pack)")) { triggerUserAction(.overheatAlert, durationSeconds: 10) }
             }
             Divider()
-            Button("切换为迷你暖屋") { controller.setFloatingPetMode(.miniRoom) }
-            Button("打开温馨小屋主窗口") { controller.openMainControlWindow() }
+            Button(L("切换为迷你暖屋", "Switch to Mini Room")) { controller.setFloatingPetMode(.miniRoom) }
+            Button(L("打开温馨小屋主窗口", "Open Cozy Room Window")) { controller.openMainControlWindow() }
             Divider()
-            Button("收起悬浮小宠") { controller.setFloatingPetEnabled(false) }
+            Button(L("收起悬浮小宠", "Hide Floating Pet")) { controller.setFloatingPetEnabled(false) }
         }
     }
 
@@ -921,6 +942,7 @@ private struct FloatingMiniRoomView: View {
     @ObservedObject var controller: AppController
 
     var body: some View {
+        let _ = controller.appLanguage
         let snap = controller.snapshot
         return VStack(spacing: 0) {
             HStack(spacing: 7) {
@@ -937,9 +959,9 @@ private struct FloatingMiniRoomView: View {
                 Spacer()
                 Text(
                     controller.isPetBreakSleeping
-                        ? "小憩 \(controller.pomodoro.formattedRemaining)"
+                        ? L("小憩 \(controller.pomodoro.formattedRemaining)", "Nap \(controller.pomodoro.formattedRemaining)")
                         : (controller.pomodoro.isFocusingActive
-                            ? "专注 \(controller.pomodoro.formattedRemaining)"
+                            ? L("专注 \(controller.pomodoro.formattedRemaining)", "Focus \(controller.pomodoro.formattedRemaining)")
                             : String(format: "%.0f°C · %.0fW", snap.thermal.socCelsius, snap.power.totalWatts))
                 )
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -957,7 +979,7 @@ private struct FloatingMiniRoomView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .help("切换透明小宠")
+                .help(L("切换透明小宠", "Switch to Floating Pet"))
 
                 Button {
                     controller.setFloatingPetEnabled(false)
@@ -970,7 +992,7 @@ private struct FloatingMiniRoomView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .help("收起迷你暖屋")
+                .help(L("收起迷你暖屋", "Hide Mini Room"))
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)

@@ -11,7 +11,16 @@ public enum RoomTheme: String, Codable, CaseIterable, Identifiable, Sendable {
     case orbitalDeck = "深空轨道站"
 
     public var id: String { rawValue }
-    public var displayName: String { rawValue }
+    public var displayName: String {
+        switch self {
+        case .nordicWarm: return L("暖木书房", "Warm Wood Study")
+        case .matchaTea: return L("抹茶茶室", "Matcha Tea Room")
+        case .sunsetLoft: return L("日落阁楼", "Sunset Loft")
+        case .midnightDesk: return L("深夜暖灯", "Midnight Desk")
+        case .retroStudio: return L("复古工作室", "Retro Studio")
+        case .orbitalDeck: return L("深空轨道站", "Orbital Deck")
+        }
+    }
 
     public var unlockCost: Int {
         switch self {
@@ -40,7 +49,15 @@ public enum RoomSkyMode: String, Codable, CaseIterable, Identifiable, Sendable {
     case night = "深夜"
 
     public var id: String { rawValue }
-    public var displayName: String { rawValue }
+    public var displayName: String {
+        switch self {
+        case .auto: return L("自动昼夜", "Auto")
+        case .morning: return L("清晨", "Morning")
+        case .afternoon: return L("午后", "Afternoon")
+        case .sunset: return L("晚霞", "Sunset")
+        case .night: return L("深夜", "Night")
+        }
+    }
 
     /// Resolves `.auto` to a concrete sky phase using local wall-clock hour:
     /// 06–10 morning, 11–16 afternoon, 17–19 sunset, 20–05 night.
@@ -62,7 +79,13 @@ public enum RoomWeather: String, Codable, CaseIterable, Identifiable, Sendable {
     case snow = "飘雪"
 
     public var id: String { rawValue }
-    public var displayName: String { rawValue }
+    public var displayName: String {
+        switch self {
+        case .clear: return L("晴朗", "Clear")
+        case .rain: return L("细雨", "Rain")
+        case .snow: return L("飘雪", "Snow")
+        }
+    }
 }
 
 public enum LampMode: String, Codable, CaseIterable, Identifiable, Sendable {
@@ -72,7 +95,14 @@ public enum LampMode: String, Codable, CaseIterable, Identifiable, Sendable {
     case off = "关灯"
 
     public var id: String { rawValue }
-    public var displayName: String { rawValue }
+    public var displayName: String {
+        switch self {
+        case .warm: return L("暖光", "Warm")
+        case .daylight: return L("柔白", "Daylight")
+        case .sunset: return L("落日", "Sunset")
+        case .off: return L("关灯", "Off")
+        }
+    }
 
     public func next() -> LampMode {
         switch self {
@@ -95,11 +125,11 @@ public enum RoomZone: String, Codable, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .rug: return "地毯"
-        case .desk: return "书桌"
-        case .perch: return "猫爬架"
-        case .windowsill: return "窗台"
-        case .coffeeBar: return "咖啡台"
+        case .rug: return L("地毯", "Rug")
+        case .desk: return L("书桌", "Desk")
+        case .perch: return L("猫爬架", "Shelf Perch")
+        case .windowsill: return L("窗台", "Windowsill")
+        case .coffeeBar: return L("咖啡台", "Coffee Bar")
         }
     }
 
@@ -143,29 +173,29 @@ public enum RoomPropKind: String, Codable, CaseIterable, Identifiable, Sendable 
 
     public var displayName: String {
         switch self {
-        case .deskLamp: return "黄铜台灯"
-        case .coffeeStation: return "咖啡茶柜"
-        case .window: return "观景窗"
-        case .plant: return "治愈盆栽"
-        case .vinylPlayer: return "黑胶唱机"
-        case .toyBall: return "毛线玩具球"
-        case .catPerch: return "木书架与猫窝"
-        case .deskMac: return "胡桃木书桌与 Mac"
-        case .badgeWall: return "像素勋章墙"
+        case .deskLamp: return L("黄铜台灯", "Brass Desk Lamp")
+        case .coffeeStation: return L("咖啡茶柜", "Coffee & Tea Bar")
+        case .window: return L("观景窗", "Picture Window")
+        case .plant: return L("治愈盆栽", "Cozy Houseplant")
+        case .vinylPlayer: return L("黑胶唱机", "Vinyl Turntable")
+        case .toyBall: return L("毛线玩具球", "Yarn Toy Ball")
+        case .catPerch: return L("木书架与猫窝", "Bookshelf & Cozy Nest")
+        case .deskMac: return L("胡桃木书桌与 Mac", "Walnut Desk & Mac")
+        case .badgeWall: return L("像素勋章墙", "Pixel Badge Wall")
         }
     }
 
     public var hoverHint: String {
         switch self {
-        case .deskLamp: return "黄铜台灯 · 点击切换暖光 / 柔白 / 落日 / 关灯"
-        case .coffeeStation: return "手冲咖啡柜 · 点击泡咖啡或抹茶喝一口"
-        case .window: return "观景窗 · 点击开合百叶帘"
-        case .plant: return "治愈盆栽 · 点击浇水发芽开花"
-        case .vinylPlayer: return "黑胶唱机 · 点击播放或暂停 Lo-Fi"
-        case .toyBall: return "毛线玩具球 · 点击扔球追扑玩耍"
-        case .catPerch: return "木书架猫窝 · 点击呼唤跳上小憩"
-        case .deskMac: return "胡桃木书桌 · 点击呼唤宠物上桌陪伴"
-        case .badgeWall: return "像素勋章墙 · 点击打开勋章墙查看或更换展示勋章"
+        case .deskLamp: return L("黄铜台灯 · 点击切换暖光 / 柔白 / 落日 / 关灯", "Brass Lamp · Click to cycle Warm / Daylight / Sunset / Off")
+        case .coffeeStation: return L("手冲咖啡柜 · 点击泡咖啡或抹茶喝一口", "Pour-Over Bar · Click to brew coffee or matcha")
+        case .window: return L("观景窗 · 点击开合百叶帘", "Window · Click to open or close blinds")
+        case .plant: return L("治愈盆栽 · 点击浇水发芽开花", "Houseplant · Click to water and help it bloom")
+        case .vinylPlayer: return L("黑胶唱机 · 点击播放或暂停 Lo-Fi", "Vinyl Turntable · Click to play or pause Lo-Fi")
+        case .toyBall: return L("毛线玩具球 · 点击扔球追扑玩耍", "Yarn Ball · Click to toss and play")
+        case .catPerch: return L("木书架猫窝 · 点击呼唤跳上小憩", "Shelf Nest · Click to call pet up for a nap")
+        case .deskMac: return L("胡桃木书桌 · 点击呼唤宠物上桌陪伴", "Walnut Desk · Click to invite pet onto the desk")
+        case .badgeWall: return L("像素勋章墙 · 点击打开勋章墙查看或更换展示勋章", "Badge Wall · Click to view or pin badges")
         }
     }
 
@@ -173,9 +203,10 @@ public enum RoomPropKind: String, Codable, CaseIterable, Identifiable, Sendable 
     public static func badgeWallHoverHint(pinnedIds: [String]) -> String {
         let names = pinnedIds.compactMap { PawBadgeDefinition.badge(id: $0)?.name }
         if names.isEmpty {
-            return "像素勋章墙 · 暂无展示勋章（点击打开勋章墙）"
+            return L("像素勋章墙 · 暂无展示勋章（点击打开勋章墙）", "Badge Wall · No pinned badges yet (Click to open)")
         }
-        return "像素勋章墙 · 展示中：\(names.joined(separator: " · "))（点击打开）"
+        let joined = names.joined(separator: " · ")
+        return L("像素勋章墙 · 展示中：\(joined)（点击打开）", "Badge Wall · Pinned: \(joined) (Click to open)")
     }
 
     /// Dynamic hover hint reflecting the currently equipped decor item in each slot.
@@ -184,45 +215,49 @@ public enum RoomPropKind: String, Codable, CaseIterable, Identifiable, Sendable 
         case .deskLamp:
             switch roomState.decorItem(for: .leftDesk).id {
             case "decor_pixel_clock":
-                return "翻页像素钟 · 点击报时或开启番茄专注"
+                return L("翻页像素钟 · 点击报时或开启番茄专注", "Flip Pixel Clock · Click to chime or start Focus")
             case "decor_mini_fan":
-                return "复古小风扇 · 点击切换清凉微风"
+                return L("复古小风扇 · 点击切换清凉微风", "Retro Mini Fan · Click to toggle cool breeze")
             default:
-                return "黄铜台灯 · 点击切换暖光 / 柔白 / 落日 / 关灯"
+                return L("黄铜台灯 · 点击切换暖光 / 柔白 / 落日 / 关灯", "Brass Lamp · Click to cycle Warm / Daylight / Sunset / Off")
             }
         case .vinylPlayer:
             switch roomState.decorItem(for: .shelfMid).id {
             case "decor_studio_monitors":
-                return roomState.vinylSpinning ? "监听音箱 · 正在播放（点击暂停）" : "监听音箱 · 点击播放或联动音乐"
+                return roomState.vinylSpinning
+                    ? L("监听音箱 · 正在播放（点击暂停）", "Studio Monitors · Playing (Click to pause)")
+                    : L("监听音箱 · 点击播放或联动音乐", "Studio Monitors · Click to play or sync music")
             case "decor_warm_neon_sign":
-                return "暖光灯牌 · 点击切换温暖小爪光效"
+                return L("暖光灯牌 · 点击切换温暖小爪光效", "Warm Neon Sign · Click to toggle paw glow")
             default:
-                return roomState.vinylSpinning ? "黑胶唱机 · 点击暂停音乐播放" : "黑胶唱机 · 点击播放或联动音乐"
+                return roomState.vinylSpinning
+                    ? L("黑胶唱机 · 点击暂停音乐播放", "Vinyl Turntable · Click to pause music")
+                    : L("黑胶唱机 · 点击播放或联动音乐", "Vinyl Turntable · Click to play or sync music")
             }
         case .catPerch:
             switch roomState.decorItem(for: .shelfTop).id {
             case "decor_succulent_row":
-                return "多肉小排盆 · 点击呼唤宠物跳上书架闻闻多肉"
+                return L("多肉小排盆 · 点击呼唤宠物跳上书架闻闻多肉", "Succulent Row · Click to call pet up to sniff")
             default:
-                return "奶油软垫窝 · 点击呼唤宠物跳进窝里睡觉"
+                return L("奶油软垫窝 · 点击呼唤宠物跳进窝里睡觉", "Cream Plush Nest · Click to call pet up to nap")
             }
         case .coffeeStation:
             switch roomState.decorItem(for: .rightDesk).id {
             case "decor_pixel_figure":
-                return "像素手办与茶柜 · 点击泡杯热饮小憩"
+                return L("像素手办与茶柜 · 点击泡杯热饮小憩", "Pixel Figurine & Tea Bar · Click to brew a hot drink")
             case "decor_gold_trophy":
-                return "金色值班奖杯与茶柜 · 点击庆祝并泡杯热饮"
+                return L("金色值班奖杯与茶柜 · 点击庆祝并泡杯热饮", "Golden Duty Trophy & Tea Bar · Click to celebrate with a brew")
             default:
-                return "手冲咖啡柜 · 点击泡咖啡或抹茶喝一口"
+                return L("手冲咖啡柜 · 点击泡咖啡或抹茶喝一口", "Pour-Over Bar · Click to brew coffee or matcha")
             }
         case .deskMac:
             switch roomState.decorItem(for: .deskComputer).id {
             case "decor_mac_studio":
-                return "Mac Studio · 点击呼唤宠物上桌陪伴"
+                return L("Mac Studio · 点击呼唤宠物上桌陪伴", "Mac Studio · Click to invite pet onto the desk")
             case "decor_retro_crt":
-                return "复古 CRT 显示器 · 点击呼唤宠物上桌看代码"
+                return L("复古 CRT 显示器 · 点击呼唤宠物上桌看代码", "Retro CRT Monitor · Click to invite pet to watch you code")
             default:
-                return "银色 Mac mini · 点击呼唤宠物上桌陪伴"
+                return L("银色 Mac mini · 点击呼唤宠物上桌陪伴", "Silver Mac mini · Click to invite pet onto the desk")
             }
         case .badgeWall:
             return Self.badgeWallHoverHint(pinnedIds: pinnedBadgeIds)
@@ -327,21 +362,21 @@ public enum RoomRandomEventKind: String, Codable, CaseIterable, Identifiable, Se
 
     public var displayName: String {
         switch self {
-        case .butterfly: return "迷路小蝴蝶"
-        case .windowBird: return "窗边小肥啾"
-        case .mysteryParcel: return "神秘快递盒"
-        case .sunbeamSpot: return "暖阳金光斑"
-        case .laserDot: return "神秘小红点"
+        case .butterfly: return L("迷路小蝴蝶", "Stray Butterfly")
+        case .windowBird: return L("窗边小肥啾", "Window Bird")
+        case .mysteryParcel: return L("神秘快递盒", "Mystery Parcel")
+        case .sunbeamSpot: return L("暖阳金光斑", "Warm Sunbeam")
+        case .laserDot: return L("神秘小红点", "Mysterious Red Dot")
         }
     }
 
     public var hoverHint: String {
         switch self {
-        case .butterfly: return "迷路小蝴蝶 · 点击陪宠物一起捕捉！"
-        case .windowBird: return "窗边小肥啾 · 点击打招呼收下幸运羽毛"
-        case .mysteryParcel: return "神秘快递盒 · 点击拆开给宠物惊喜！"
-        case .sunbeamSpot: return "暖阳金光斑 · 点击带宠物一起晒太阳"
-        case .laserDot: return "神秘小红点 · 点击帮宠物一把按住它！"
+        case .butterfly: return L("迷路小蝴蝶 · 点击陪宠物一起捕捉！", "Stray Butterfly · Click to chase it together!")
+        case .windowBird: return L("窗边小肥啾 · 点击打招呼收下幸运羽毛", "Window Bird · Click to say hi for a lucky feather")
+        case .mysteryParcel: return L("神秘快递盒 · 点击拆开给宠物惊喜！", "Mystery Parcel · Click to unbox a surprise!")
+        case .sunbeamSpot: return L("暖阳金光斑 · 点击带宠物一起晒太阳", "Warm Sunbeam · Click to bask in the sun together")
+        case .laserDot: return L("神秘小红点 · 点击帮宠物一把按住它！", "Red Dot · Click to help your pet catch it!")
         }
     }
 }
@@ -615,11 +650,11 @@ public struct PetLifeState: Codable, Equatable, Sendable {
 
     public var careerTitle: String {
         switch level {
-        case ...4: return "见习值班小宠"
-        case 5...14: return "机房运维专员"
-        case 15...29: return "全栈 AI 架构宠"
-        case 30...49: return "首席算力值班官"
-        default: return "传说暖屋守护神"
+        case ...4: return L("见习值班小宠", "Junior Desk Buddy")
+        case 5...14: return L("机房运维专员", "Hardware Ops Specialist")
+        case 15...29: return L("全栈 AI 架构宠", "Full-Stack AI Architect")
+        case 30...49: return L("首席算力值班官", "Chief Compute Officer")
+        default: return L("传说暖屋守护神", "Legendary Cozy Guardian")
         }
     }
 

@@ -23,12 +23,14 @@ struct ProcessDisplayRow: Identifiable, Equatable {
 final class MenuBarStripModel: ObservableObject {
     @Published var stripImage: NSImage?
     @Published var petImage: NSImage?
+    @Published var languageRevision: Int = 0
 }
 
 struct MenuBarLabelView: View {
     @ObservedObject var model: MenuBarStripModel
 
     var body: some View {
+        let _ = model.languageRevision
         if let strip = model.stripImage {
             Image(nsImage: strip)
         } else if let icon = model.petImage {
@@ -134,13 +136,13 @@ final class AppController: ObservableObject {
     var activeMenuBarLiveActivityTag: (text: String, accentHex: UInt32)? {
         guard guardianConfig.notchCompanionEnabled else { return nil }
         if pomodoro.isFocusingActive {
-            return ("专注 \(pomodoro.formattedRemaining)", 0xF59E0B)
+            return (L("专注 \(pomodoro.formattedRemaining)", "Focus \(pomodoro.formattedRemaining)"), 0xF59E0B)
         }
         if isPetBreakSleeping {
-            return ("小憩 \(pomodoro.formattedRemaining)", 0x38BDF8)
+            return (L("小憩 \(pomodoro.formattedRemaining)", "Nap \(pomodoro.formattedRemaining)"), 0x38BDF8)
         }
         if let task = activeLongTaskSummary {
-            return ("任务 \(GuardianAlertEngine.formatDuration(task.busySeconds))", 0x10B981)
+            return (L("任务 \(GuardianAlertEngine.formatDuration(task.busySeconds))", "Task \(GuardianAlertEngine.formatDuration(task.busySeconds))"), 0x10B981)
         }
         if let musicApp = activeMusicAppName, !musicApp.isEmpty {
             return ("♫ \(musicApp)", 0x10B981)
@@ -158,13 +160,21 @@ final class AppController: ObservableObject {
             }
         }
     }
-    @Published var fanStatusMessage: String = "系统自动温控"
+    @Published var fanStatusMessage: String = L("系统自动温控", "System Auto")
     @Published var fanHelperStatus: FanHelperStatus = .notInstalled
     @Published var fanHelperNotice: String? = nil
 
     var isFanHelperReady: Bool {
         if case .installedReady = fanHelperStatus { return true }
         return false
+    }
+
+    @Published var appLanguage: AppLanguage = PawL10n.language {
+        didSet {
+            PawL10n.setLanguage(appLanguage)
+            menuBarModel.languageRevision &+= 1
+            refreshLocalizedStateAfterLanguageChange()
+        }
     }
 
     @Published var genome: PetGenome {
@@ -251,7 +261,9 @@ final class AppController: ObservableObject {
 
         let loadedFanState = fanEngine.load()
         self.fanControlState = loadedFanState
-        self.fanStatusMessage = loadedFanState.mode == .auto ? "系统自动温控" : "正在同步风扇控速状态..."
+        self.fanStatusMessage = loadedFanState.mode == .auto
+            ? L("系统自动温控", "System Auto")
+            : L("正在同步风扇控速状态...", "Syncing fan control...")
 
         let loadedGuardian = guardianConfigStore.load()
         self.guardianConfig = loadedGuardian
@@ -718,11 +730,28 @@ final class AppController: ObservableObject {
         genome = all[(idx + 1) % all.count]
     }
 
+    func refreshLocalizedStateAfterLanguageChange() {
+        lastIconOnlyStripKey = ""
+        if !snapshot.fans.isEmpty {
+            applyFanControlPolicy(persist: false)
+        } else {
+            fanStatusMessage = fanControlState.mode == .auto
+                ? L("系统自动温控", "System Auto")
+                : L("正在同步风扇控速状态...", "Syncing fan control...")
+        }
+        roomInteractionToast = nil
+        fanHelperNotice = nil
+        aiStudioStatusMessage = nil
+        currentNarrative = ""
+        refreshMenuBarStrip()
+        syncFloatingPetVisualModel()
+    }
+
     func resetGenomeToPreset(_ preset: PetGenome) {
         genome = preset
         genomeSaveTask?.cancel()
         genomeStore.save(preset)
-        showRoomToast("已切换宠物预设 · \(preset.name)")
+        showRoomToast(L("已切换宠物预设 · \(preset.name)", "Switched pet preset · \(preset.name)"))
     }
 
     private func scheduleGenomeSave() {
@@ -749,12 +778,18 @@ final class AppController: ObservableObject {
                 petLife.room.lampMode = .warm
             }
             if !wasUnlocked {
-                showRoomToast("已解锁并切换房间主题「\(theme.displayName)」（-\(theme.unlockCost) 小鱼干币）")
+                showRoomToast(L(
+                    "已解锁并切换房间主题「\(theme.displayName)」（-\(theme.unlockCost) 小鱼干币）",
+                    "Unlocked & applied \"\(theme.displayName)\" (-\(theme.unlockCost) PawCoins)"
+                ))
             }
             evaluateAndAnnounceBadges()
             petLifeStore.save(petLife)
         } else {
-            showRoomToast("解锁「\(theme.displayName)」需要 \(theme.unlockCost) 枚小鱼干币（当前 \(petLife.pawCoins) 枚）")
+            showRoomToast(L(
+                "解锁「\(theme.displayName)」需要 \(theme.unlockCost) 枚小鱼干币（当前 \(petLife.pawCoins) 枚）",
+                "Unlocking \"\(theme.displayName)\" needs \(theme.unlockCost) PawCoins (you have \(petLife.pawCoins))"
+            ))
         }
     }
 
@@ -763,14 +798,23 @@ final class AppController: ObservableObject {
         let wasOwned = petLife.ownedDecorIds.contains(item.id) || item.cost == 0
         if petLife.purchaseDecor(itemId, equip: true) {
             if wasOwned {
-                showRoomToast("已将「\(item.name)」摆放到\(item.slot.displayName)")
+                showRoomToast(L(
+                    "已将「\(item.name)」摆放到\(item.slot.displayName)",
+                    "Placed \"\(item.name)\" on \(item.slot.displayName)"
+                ))
             } else {
-                showRoomToast("已解锁并摆上「\(item.name)」（-\(item.cost) 小鱼干币）")
+                showRoomToast(L(
+                    "已解锁并摆上「\(item.name)」（-\(item.cost) 小鱼干币）",
+                    "Unlocked & placed \"\(item.name)\" (-\(item.cost) PawCoins)"
+                ))
             }
             evaluateAndAnnounceBadges()
             petLifeStore.save(petLife)
         } else {
-            showRoomToast("解锁「\(item.name)」需要 \(item.cost) 枚小鱼干币（当前 \(petLife.pawCoins) 枚）")
+            showRoomToast(L(
+                "解锁「\(item.name)」需要 \(item.cost) 枚小鱼干币（当前 \(petLife.pawCoins) 枚）",
+                "Unlocking \"\(item.name)\" needs \(item.cost) PawCoins (you have \(petLife.pawCoins))"
+            ))
         }
     }
 
@@ -779,12 +823,18 @@ final class AppController: ObservableObject {
               let badge = PawBadgeDefinition.badge(id: badgeId) else { return }
         let wasPinned = petLife.pinnedBadgeIds.contains(badgeId)
         if !wasPinned && petLife.pinnedBadgeIds.count >= 3 {
-            showRoomToast("暖屋墙面勋章框最多展示 3 枚，请先取消展示其中一枚")
+            showRoomToast(L(
+                "暖屋墙面勋章框最多展示 3 枚，请先取消展示其中一枚",
+                "Room wall displays up to 3 badges — unpin one first"
+            ))
             return
         }
         petLife.togglePinBadge(badgeId)
         petLifeStore.save(petLife)
-        showRoomToast(wasPinned ? "已从墙面取下「\(badge.name)」" : "已将「\(badge.name)」挂上暖屋墙面")
+        showRoomToast(wasPinned
+            ? L("已从墙面取下「\(badge.name)」", "Unpinned \"\(badge.name)\" from wall")
+            : L("已将「\(badge.name)」挂上暖屋墙面", "Pinned \"\(badge.name)\" to room wall")
+        )
     }
 
     func setCustomRoomTint(wall: String?, floor: String?, lamp: String?) {
@@ -799,7 +849,7 @@ final class AppController: ObservableObject {
         petLife.room.customFloorTintHex = nil
         petLife.room.customLampAccentHex = nil
         petLifeStore.save(petLife)
-        showRoomToast("已恢复房间默认主题色温")
+        showRoomToast(L("已恢复房间默认主题色温", "Restored default room color palette"))
     }
 
     func buildWeeklyReport() -> WeeklyDutyReport {
@@ -826,11 +876,11 @@ final class AppController: ObservableObject {
 
     func exportWeeklyReportPNG() {
         guard let cgImage = renderWeeklyReportImage() else {
-            showRoomToast("生成每周值班报图片失败")
+            showRoomToast(L("生成每周值班报图片失败", "Failed to render weekly report image"))
             return
         }
         let panel = NSSavePanel()
-        panel.title = "导出 PawStat 每周值班报"
+        panel.title = L("导出 PawStat 每周值班报", "Export PawStat Weekly Duty Report")
         panel.allowedContentTypes = [.png]
         panel.canCreateDirectories = true
         let safeName = genome.name.replacingOccurrences(of: "/", with: "-")
@@ -841,9 +891,9 @@ final class AppController: ObservableObject {
             if let pngData = rep.representation(using: .png, properties: [:]) {
                 do {
                     try pngData.write(to: url, options: [.atomic])
-                    showRoomToast("已保存每周值班报 PNG：\(url.lastPathComponent)")
+                    showRoomToast(L("已保存每周值班报 PNG：\(url.lastPathComponent)", "Saved weekly report PNG: \(url.lastPathComponent)"))
                 } catch {
-                    showRoomToast("保存失败：\(error.localizedDescription)")
+                    showRoomToast(L("保存失败：\(error.localizedDescription)", "Save failed: \(error.localizedDescription)"))
                 }
             }
         }
@@ -851,7 +901,7 @@ final class AppController: ObservableObject {
 
     func copyWeeklyReportImage() {
         guard let cgImage = renderWeeklyReportImage() else {
-            showRoomToast("生成每周值班报图片失败")
+            showRoomToast(L("生成每周值班报图片失败", "Failed to render weekly report image"))
             return
         }
         let rep = NSBitmapImageRep(cgImage: cgImage)
@@ -862,7 +912,7 @@ final class AppController: ObservableObject {
         }
         let nsImg = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width / 2, height: cgImage.height / 2))
         pb.writeObjects([nsImg])
-        showRoomToast("已复制每周值班报高清卡片到剪贴板")
+        showRoomToast(L("已复制每周值班报高清卡片到剪贴板", "Copied weekly report card to clipboard"))
     }
 
     func buildMonthlyReport() -> MonthlyBattleReport {
@@ -889,11 +939,11 @@ final class AppController: ObservableObject {
 
     func exportMonthlyReportPNG() {
         guard let cgImage = renderMonthlyReportImage() else {
-            showRoomToast("生成 30 天月度战绩长图失败")
+            showRoomToast(L("生成 30 天月度战绩长图失败", "Failed to render 30-day report image"))
             return
         }
         let panel = NSSavePanel()
-        panel.title = "导出 PawStat 30 天月度战绩长图"
+        panel.title = L("导出 PawStat 30 天月度战绩长图", "Export PawStat 30-Day Report")
         panel.allowedContentTypes = [.png]
         panel.canCreateDirectories = true
         let safeName = genome.name.replacingOccurrences(of: "/", with: "-")
@@ -904,9 +954,9 @@ final class AppController: ObservableObject {
             if let pngData = rep.representation(using: .png, properties: [:]) {
                 do {
                     try pngData.write(to: url, options: [.atomic])
-                    showRoomToast("已保存 30 天月度战绩长图 PNG：\(url.lastPathComponent)")
+                    showRoomToast(L("已保存 30 天月度战绩长图 PNG：\(url.lastPathComponent)", "Saved 30-day report PNG: \(url.lastPathComponent)"))
                 } catch {
-                    showRoomToast("保存失败：\(error.localizedDescription)")
+                    showRoomToast(L("保存失败：\(error.localizedDescription)", "Save failed: \(error.localizedDescription)"))
                 }
             }
         }
@@ -914,7 +964,7 @@ final class AppController: ObservableObject {
 
     func copyMonthlyReportImage() {
         guard let cgImage = renderMonthlyReportImage() else {
-            showRoomToast("生成 30 天月度战绩长图失败")
+            showRoomToast(L("生成 30 天月度战绩长图失败", "Failed to render 30-day report image"))
             return
         }
         let rep = NSBitmapImageRep(cgImage: cgImage)
@@ -925,7 +975,7 @@ final class AppController: ObservableObject {
         }
         let nsImg = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width / 2, height: cgImage.height / 2))
         pb.writeObjects([nsImg])
-        showRoomToast("已复制 30 天月度战绩高清长图到剪贴板")
+        showRoomToast(L("已复制 30 天月度战绩高清长图到剪贴板", "Copied 30-day report image to clipboard"))
     }
 
     // MARK: - Custom Process Rules & Pet Bubble Quotes
@@ -951,7 +1001,7 @@ final class AppController: ObservableObject {
         next.processRules.insert(rule, at: 0)
         customAutomation = next
         persistCustomAutomationAndSync()
-        showRoomToast("已添加进程规则「\(rule.displayName)」")
+        showRoomToast(L("已添加进程规则「\(rule.displayName)」", "Added process rule \"\(rule.displayName)\""))
     }
 
     func toggleCustomProcessRule(id: String) {
@@ -979,7 +1029,7 @@ final class AppController: ObservableObject {
         )
         customAutomation = next
         persistCustomAutomationAndSync()
-        showRoomToast("已添加宠物气泡台词")
+        showRoomToast(L("已添加宠物气泡台词", "Added pet speech quote"))
     }
 
     func toggleCustomPetQuote(id: String) {
@@ -1001,16 +1051,19 @@ final class AppController: ObservableObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         currentNarrative = trimmed
-        showRoomToast("💬 \(genome.name)：\(trimmed)")
+        showRoomToast(L("💬 \(genome.name)：\(trimmed)", "💬 \(genome.name): \(trimmed)"))
     }
 
     func previewCustomProcessRule(_ rule: CustomProcessRule) {
         let bubble = (rule.customBubbleText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
             ? rule.customBubbleText!.trimmingCharacters(in: .whitespacesAndNewlines)
-            : "检测到 \(rule.displayName)，切换至「\(rule.targetState.displayName)」状态！"
+            : L(
+                "检测到 \(rule.displayName)，切换至「\(rule.targetState.displayName)」状态！",
+                "Detected \(rule.displayName) — switching to \"\(rule.targetState.displayName)\"!"
+            )
         currentNarrative = bubble
         randomActionNonce += 1
-        showRoomToast("💬 \(genome.name)：\(bubble)")
+        showRoomToast(L("💬 \(genome.name)：\(bubble)", "💬 \(genome.name): \(bubble)"))
     }
 
     private func clampLifeStat(_ value: Double) -> Double {
@@ -1020,9 +1073,12 @@ final class AppController: ObservableObject {
     private func evaluateAndAnnounceBadges() {
         let newlyUnlocked = petLife.evaluateBadges(petName: genome.name)
         if !newlyUnlocked.isEmpty {
-            let names = newlyUnlocked.map(\.name).joined(separator: "、")
+            let names = newlyUnlocked.map(\.name).joined(separator: L("、", ", "))
             let totalReward = newlyUnlocked.map(\.rewardCoins).reduce(0, +)
-            showRoomToast("解锁新勋章 · \(names)（+\(totalReward) 小鱼干币）")
+            showRoomToast(L(
+                "解锁新勋章 · \(names)（+\(totalReward) 小鱼干币）",
+                "Badge unlocked · \(names) (+\(totalReward) PawCoins)"
+            ))
         }
     }
 
@@ -1079,31 +1135,56 @@ final class AppController: ObservableObject {
             switch leftDecorId {
             case "decor_pixel_clock":
                 let timeStr = Self.clockTimeFormatter.string(from: Date())
-                showRoomToast("翻页像素钟 · 现在 \(timeStr)，累计已陪伴值班 \(petLife.totalCompanionMinutes) 分钟")
+                showRoomToast(L(
+                    "翻页像素钟 · 现在 \(timeStr)，累计已陪伴值班 \(petLife.totalCompanionMinutes) 分钟",
+                    "Pixel Flip Clock · \(timeStr) · \(petLife.totalCompanionMinutes) min on duty"
+                ))
             case "decor_mini_fan":
-                showRoomToast(String(format: "复古小风扇 · 呼呼吹出清凉微风，SoC 当前 %.0f°C", snapshot.thermal.socCelsius))
+                showRoomToast(L(
+                    String(format: "复古小风扇 · 呼呼吹出清凉微风，SoC 当前 %.0f°C", snapshot.thermal.socCelsius),
+                    String(format: "Retro Mini Fan · Cool breeze · SoC %.0f°C", snapshot.thermal.socCelsius)
+                ))
             default:
                 petLife.room.lampMode = petLife.room.lampMode.next()
-                showRoomToast("黄铜台灯 · 已切换为「\(petLife.room.lampMode.displayName)」")
+                showRoomToast(L(
+                    "黄铜台灯 · 已切换为「\(petLife.room.lampMode.displayName)」",
+                    "Brass Desk Lamp · \(petLife.room.lampMode.displayName)"
+                ))
             }
         case .coffeeStation:
             petLife.room.coffeeBrewingTicks = 120
             petLife.coffeesDrunk += 1
             petLife.focus = clampLifeStat(petLife.focus + 6)
             petLife.gainXP(15, coins: 3, moodDelta: 6, energyDelta: 12, bondDelta: 3)
-            let drink = petLife.room.theme == .matchaTea ? "热抹茶" : "手冲热咖啡"
-            showRoomToast("\(drink)已泡好，\(genome.name) 闻香跑过来了 · XP +15")
+            let drink = petLife.room.theme == .matchaTea
+                ? L("热抹茶", "Hot Matcha")
+                : L("手冲热咖啡", "Pour-Over Coffee")
+            showRoomToast(L(
+                "\(drink)已泡好，\(genome.name) 闻香跑过来了 · XP +15",
+                "\(drink) is ready — \(genome.name) trotted over · XP +15"
+            ))
         case .window:
             petLife.room.blindsClosed.toggle()
-            showRoomToast("观景窗百叶帘 · \(petLife.room.blindsClosed ? "已拉上" : "已打开")")
+            showRoomToast(L(
+                "观景窗百叶帘 · \(petLife.room.blindsClosed ? "已拉上" : "已打开")",
+                "Window Blinds · \(petLife.room.blindsClosed ? "Closed" : "Open")"
+            ))
         case .plant:
             petLife.room.plantStage = (petLife.room.plantStage + 1) % 4
             petLife.plantsWatered += 1
             petLife.focus = clampLifeStat(petLife.focus + 2)
             petLife.gainXP(10, coins: 2, moodDelta: 4, bondDelta: 2)
-            let stageNames = ["新嫩芽", "抽绿叶", "结花苞", "盛开花朵"]
+            let stageNames = [
+                L("新嫩芽", "Fresh Sprout"),
+                L("抽绿叶", "Leafy Growth"),
+                L("结花苞", "Budding"),
+                L("盛开花朵", "Full Bloom")
+            ]
             let stageName = stageNames[min(3, max(0, petLife.room.plantStage))]
-            showRoomToast("给盆栽浇水 · \(stageName)！XP +10")
+            showRoomToast(L(
+                "给盆栽浇水 · \(stageName)！XP +10",
+                "Watered plant · \(stageName)! XP +10"
+            ))
         case .vinylPlayer:
             let wasSpinning = petLife.room.vinylSpinning
             petLife.room.vinylSpinning.toggle()
@@ -1118,43 +1199,76 @@ final class AppController: ObservableObject {
                     let res = MediaPlaybackController.setMusicPlayback(playing: false, appName: playingApp)
                     switch res {
                     case .succeeded(let app):
-                        showRoomToast("已反向暂停「\(app)」· 唱机停转，\(genome.name) 摘下耳机")
+                        showRoomToast(L(
+                            "已反向暂停「\(app)」· 唱机停转，\(genome.name) 摘下耳机",
+                            "Paused \"\(app)\" · Turntable stopped, \(genome.name) took off headphones"
+                        ))
                     case .needsAccessibilityPermission(let app):
-                        showRoomToast("已暂停暖屋唱机（在「守护专注」授权辅助功能后即可反向控制 \(app)）")
+                        showRoomToast(L(
+                            "已暂停暖屋唱机（在「守护专注」授权辅助功能后即可反向控制 \(app)）",
+                            "Paused room turntable (grant Accessibility in Guardian & Focus to control \(app))"
+                        ))
                     case .noActivePlayer:
-                        showRoomToast("\(shelfMidName) · 已暂停，\(genome.name) 摘下耳机")
+                        showRoomToast(L(
+                            "\(shelfMidName) · 已暂停，\(genome.name) 摘下耳机",
+                            "\(shelfMidName) · Paused, \(genome.name) took off headphones"
+                        ))
                     }
                 } else {
-                    showRoomToast("\(shelfMidName) · 已暂停，\(genome.name) 摘下耳机")
+                    showRoomToast(L(
+                        "\(shelfMidName) · 已暂停，\(genome.name) 摘下耳机",
+                        "\(shelfMidName) · Paused, \(genome.name) took off headphones"
+                    ))
                 }
             } else {
                 if activeMusicAppName == nil, let prevApp = lastControlledMusicAppName {
                     let res = MediaPlaybackController.setMusicPlayback(playing: true, appName: prevApp)
                     switch res {
                     case .succeeded(let app):
-                        showRoomToast("已恢复播放「\(app)」· \(genome.name) 戴上耳机跟着节奏摇摆 ♫")
+                        showRoomToast(L(
+                            "已恢复播放「\(app)」· \(genome.name) 戴上耳机跟着节奏摇摆 ♫",
+                            "Resumed \"\(app)\" · \(genome.name) put on headphones ♫"
+                        ))
                     case .needsAccessibilityPermission, .noActivePlayer:
-                        showRoomToast("\(shelfMidName) · 开启播放，\(genome.name) 戴上耳机跟着节奏摇摆 ♫")
+                        showRoomToast(L(
+                            "\(shelfMidName) · 开启播放，\(genome.name) 戴上耳机跟着节奏摇摆 ♫",
+                            "\(shelfMidName) · Playing, \(genome.name) put on headphones ♫"
+                        ))
                     }
                 } else {
-                    showRoomToast("\(shelfMidName) · 开启播放，\(genome.name) 戴上耳机跟着节奏摇摆 ♫")
+                    showRoomToast(L(
+                        "\(shelfMidName) · 开启播放，\(genome.name) 戴上耳机跟着节奏摇摆 ♫",
+                        "\(shelfMidName) · Playing, \(genome.name) put on headphones ♫"
+                    ))
                 }
             }
         case .toyBall:
             petLife.ballsChased += 1
             petLife.gainXP(12, coins: 2, moodDelta: 8, energyDelta: -2, bondDelta: 4)
-            showRoomToast("\(genome.name) 冲下桌追扑毛线球！XP +12")
+            showRoomToast(L(
+                "\(genome.name) 冲下桌追扑毛线球！XP +12",
+                "\(genome.name) dashed after the yarn ball! XP +12"
+            ))
         case .catPerch:
             petLife.gainXP(6, moodDelta: 3)
             if petLife.room.decorItem(for: .shelfTop).id == "decor_succulent_row" {
-                showRoomToast("\(genome.name) 跳上书架闻了闻多肉小排盆 · XP +6")
+                showRoomToast(L(
+                    "\(genome.name) 跳上书架闻了闻多肉小排盆 · XP +6",
+                    "\(genome.name) hopped up to sniff the succulents · XP +6"
+                ))
             } else {
-                showRoomToast("\(genome.name) 跳进藤编软垫猫窝蜷成团准备打盹 · XP +6")
+                showRoomToast(L(
+                    "\(genome.name) 跳进藤编软垫猫窝蜷成团准备打盹 · XP +6",
+                    "\(genome.name) curled up in the woven cat bed for a nap · XP +6"
+                ))
             }
         case .deskMac:
             petLife.focus = clampLifeStat(petLife.focus + 5)
             petLife.gainXP(5)
-            showRoomToast("轻敲书桌 · 呼唤 \(genome.name) 上桌陪伴 · XP +5")
+            showRoomToast(L(
+                "轻敲书桌 · 呼唤 \(genome.name) 上桌陪伴 · XP +5",
+                "Tapped the desk · Calling \(genome.name) up to join you · XP +5"
+            ))
         case .badgeWall:
             showRoomToast(RoomPropKind.badgeWallHoverHint(pinnedIds: petLife.pinnedBadgeIds))
         }
@@ -1165,14 +1279,20 @@ final class AppController: ObservableObject {
     func handlePetPetted() {
         petLife.petsCount += 1
         petLife.gainXP(8, coins: 1, moodDelta: 6, bondDelta: 3)
-        showRoomToast("轻抚了 \(genome.name) · 亲密 +3 · XP +8")
+        showRoomToast(L(
+            "轻抚了 \(genome.name) · 亲密 +3 · XP +8",
+            "Petted \(genome.name) · Bond +3 · XP +8"
+        ))
         evaluateAndAnnounceBadges()
         petLifeStore.save(petLife)
     }
 
     func handlePetDropped(_ zone: RoomZone) {
         petLife.gainXP(5, moodDelta: 4, bondDelta: 2)
-        showRoomToast("把 \(genome.name) 放到了「\(zone.displayName)」· XP +5")
+        showRoomToast(L(
+            "把 \(genome.name) 放到了「\(zone.displayName)」· XP +5",
+            "Placed \(genome.name) on \"\(zone.displayName)\" · XP +5"
+        ))
         evaluateAndAnnounceBadges()
         petLifeStore.save(petLife)
     }
@@ -1189,7 +1309,10 @@ final class AppController: ObservableObject {
 
     func triggerRandomEventSurprise() {
         randomEventActionNonce += 1
-        showRoomToast("房间里悄悄出现了一个随机奇遇，点击互动拿奖励 ✨")
+        showRoomToast(L(
+            "房间里悄悄出现了一个随机奇遇，点击互动拿奖励 ✨",
+            "A surprise event appeared in the room — click to interact ✨"
+        ))
     }
 
     func handleRandomEventInteraction(_ kind: RoomRandomEventKind) {
@@ -1198,25 +1321,45 @@ final class AppController: ObservableObject {
         switch kind {
         case .butterfly:
             petLife.gainXP(12, coins: 3, moodDelta: 7, bondDelta: 3)
-            showRoomToast("和 \(genome.name) 一起捕捉了迷路小蝴蝶 🦋 · 鱼干 +3 · XP +12")
+            showRoomToast(L(
+                "和 \(genome.name) 一起捕捉了迷路小蝴蝶 🦋 · 鱼干 +3 · XP +12",
+                "Caught a wandering butterfly with \(genome.name) 🦋 · +3 Coins · XP +12"
+            ))
         case .windowBird:
             petLife.gainXP(10, coins: 2, moodDelta: 6, bondDelta: 2)
-            showRoomToast("窗边小肥啾唱了首歌并留下幸运羽毛 🐦 · 鱼干 +2 · XP +10")
+            showRoomToast(L(
+                "窗边小肥啾唱了首歌并留下幸运羽毛 🐦 · 鱼干 +2 · XP +10",
+                "A plump window bird sang and left a lucky feather 🐦 · +2 Coins · XP +10"
+            ))
         case .mysteryParcel:
             petLife.gainXP(15, coins: 5, moodDelta: 9, bondDelta: 4)
-            let surprise = genome.species == .cat ? "钻进了快递纸箱探头探脑" : "拆出了一根超大骨头啃得超香"
-            showRoomToast("拆开神秘快递盒！\(genome.name) \(surprise) 📦 · 鱼干 +5 · XP +15")
+            let surprise = genome.species == .cat
+                ? L("钻进了快递纸箱探头探脑", "hopped right into the cardboard box")
+                : L("拆出了一根超大骨头啃得超香", "unboxed a giant chew bone")
+            showRoomToast(L(
+                "拆开神秘快递盒！\(genome.name) \(surprise) 📦 · 鱼干 +5 · XP +15",
+                "Opened the mystery parcel! \(genome.name) \(surprise) 📦 · +5 Coins · XP +15"
+            ))
         case .sunbeamSpot:
             petLife.gainXP(10, coins: 2, moodDelta: 8, energyDelta: 8, bondDelta: 2)
-            showRoomToast("和 \(genome.name) 一起在暖阳金光斑里打滚晒太阳 ☀️ · 心情 +8 · XP +10")
+            showRoomToast(L(
+                "和 \(genome.name) 一起在暖阳金光斑里打滚晒太阳 ☀️ · 心情 +8 · XP +10",
+                "Basked in the golden sunbeam with \(genome.name) ☀️ · Mood +8 · XP +10"
+            ))
         case .laserDot:
             petLife.gainXP(12, coins: 3, moodDelta: 8, bondDelta: 3)
-            showRoomToast("成功按住了满屋乱窜的小红点！\(genome.name) 兴奋极了 · 鱼干 +3 · XP +12")
+            showRoomToast(L(
+                "成功按住了满屋乱窜的小红点！\(genome.name) 兴奋极了 · 鱼干 +3 · XP +12",
+                "Pounced on the runaway laser dot! \(genome.name) is thrilled · +3 Coins · XP +12"
+            ))
         }
         petLife.appendDiary(
             category: .interaction,
-            title: "暖屋奇遇 · \(kind.displayName)",
-            detail: "和 \(genome.name) 完成了「\(kind.displayName)」互动奇遇。",
+            title: L("暖屋奇遇 · \(kind.displayName)", "Room Event · \(kind.displayName)"),
+            detail: L(
+                "和 \(genome.name) 完成了「\(kind.displayName)」互动奇遇。",
+                "Completed \"\(kind.displayName)\" event with \(genome.name)."
+            ),
             symbol: "sparkles"
         )
         evaluateAndAnnounceBadges()
@@ -1301,14 +1444,20 @@ final class AppController: ObservableObject {
                     if musicAppPlaying {
                         self.petLife.room.vinylSpinning = true
                         self.vinylAutoLinked = true
-                        let appLabel = (detectedMusicAppName?.isEmpty == false) ? detectedMusicAppName! : "音乐 App"
-                        self.showRoomToast("黑胶唱机联动「\(appLabel)」自动开启 · \(self.genome.name) 戴上耳机 ♫")
+                        let appLabel = (detectedMusicAppName?.isEmpty == false) ? detectedMusicAppName! : L("音乐 App", "Music App")
+                        self.showRoomToast(L(
+                            "黑胶唱机联动「\(appLabel)」自动开启 · \(self.genome.name) 戴上耳机 ♫",
+                            "Turntable synced with \"\(appLabel)\" · \(self.genome.name) put on headphones ♫"
+                        ))
                         self.petLifeStore.save(self.petLife)
                     } else {
                         if self.petLife.room.vinylSpinning {
                             self.petLife.room.vinylSpinning = false
                             self.vinylAutoLinked = false
-                            self.showRoomToast("音乐已暂停 · 黑胶唱机停转，\(self.genome.name) 摘下耳机")
+                            self.showRoomToast(L(
+                                "音乐已暂停 · 黑胶唱机停转，\(self.genome.name) 摘下耳机",
+                                "Music paused · Turntable stopped, \(self.genome.name) took off headphones"
+                            ))
                             self.petLifeStore.save(self.petLife)
                         }
                     }
@@ -1402,7 +1551,7 @@ final class AppController: ObservableObject {
                         self.lastCustomBubbleAt = uptimeNow
                         self.currentNarrative = customLine
                         if self.mainWindowSelectedTab == .room {
-                            self.showRoomToast("💬 \(self.genome.name)：\(customLine)")
+                            self.showRoomToast(L("💬 \(self.genome.name)：\(customLine)", "💬 \(self.genome.name): \(customLine)"))
                         }
                     }
                 }
@@ -1484,7 +1633,10 @@ final class AppController: ObservableObject {
     func startPomodoroBreak() {
         pomodoro.startBreak()
         refreshMenuBarStrip()
-        showRoomToast("进入 \(pomodoro.breakMinutes) 分钟小憩时间，\(genome.name) 摘下耳机蜷成团陪你眯一会儿 Zzz")
+        showRoomToast(L(
+            "进入 \(pomodoro.breakMinutes) 分钟小憩时间，\(genome.name) 摘下耳机蜷成团陪你眯一会儿 Zzz",
+            "\(pomodoro.breakMinutes)-min break started — \(genome.name) curled up for a nap Zzz"
+        ))
     }
 
     var openMainWindowHandler: (() -> Void)? = nil
@@ -1517,7 +1669,10 @@ final class AppController: ObservableObject {
         pomodoro.togglePause()
         refreshMenuBarStrip()
         if wasIdle && pomodoro.isFocusingActive {
-            showRoomToast("番茄专注已开启（\(pomodoro.focusMinutes) 分钟）· \(genome.name) 戴上降噪耳机陪你")
+            showRoomToast(L(
+                "番茄专注已开启（\(pomodoro.focusMinutes) 分钟）· \(genome.name) 戴上降噪耳机陪你",
+                "Focus session started (\(pomodoro.focusMinutes) min) · \(genome.name) put on headphones"
+            ))
         }
     }
 
@@ -1577,10 +1732,13 @@ final class AppController: ObservableObject {
         case .focusCompleted(let minutes):
             petLife.focus = clampLifeStat(petLife.focus + 12)
             petLife.gainXP(40, coins: 25, moodDelta: 8, bondDelta: 6)
-            let msg = "与 \(genome.name) 一起完成了 \(minutes) 分钟深度专注！奖励 +25 鱼干 · +40 XP"
+            let msg = L(
+                "与 \(genome.name) 一起完成了 \(minutes) 分钟深度专注！奖励 +25 鱼干 · +40 XP",
+                "Completed a \(minutes)-min focus session with \(genome.name)! +25 PawCoins · +40 XP"
+            )
             petLife.appendDiary(
                 category: .milestone,
-                title: "番茄专注达成（\(minutes) 分钟）",
+                title: L("番茄专注达成（\(minutes) 分钟）", "Focus Complete (\(minutes) min)"),
                 detail: msg,
                 symbol: "timer"
             )
@@ -1590,7 +1748,7 @@ final class AppController: ObservableObject {
             ambientSoundEngine.playGentleChime()
             let bannerEvent = GuardianAlertEvent(
                 kind: .pomodoroCompleted,
-                title: "番茄专注完成！",
+                title: L("番茄专注完成！", "Focus Session Complete!"),
                 message: msg,
                 severity: .info,
                 timestamp: Int64(Date().timeIntervalSince1970)
@@ -1602,8 +1760,11 @@ final class AppController: ObservableObject {
             ambientSoundEngine.playGentleChime()
             let bannerEvent = GuardianAlertEvent(
                 kind: .pomodoroCompleted,
-                title: "小憩时间到啦",
-                message: "\(genome.name) 伸了个懒腰，准备好开启下一轮专注了吗？",
+                title: L("小憩时间到啦", "Break Time Over"),
+                message: L(
+                    "\(genome.name) 伸了个懒腰，准备好开启下一轮专注了吗？",
+                    "\(genome.name) stretched awake — ready for the next focus round?"
+                ),
                 severity: .info,
                 timestamp: Int64(Date().timeIntervalSince1970)
             )
@@ -1614,8 +1775,11 @@ final class AppController: ObservableObject {
     func triggerDemoLongTaskComplete() {
         let ev = GuardianAlertEvent(
             kind: .longTaskCompleted,
-            title: "长任务完成：xcodebuild",
-            message: "xcodebuild 连续忙碌 2 分 18 秒后已顺利完工，\(genome.name) 举起小旗恭喜你！",
+            title: L("长任务完成：xcodebuild", "Long Task Finished: xcodebuild"),
+            message: L(
+                "xcodebuild 连续忙碌 2 分 18 秒后已顺利完工，\(genome.name) 举起小旗恭喜你！",
+                "xcodebuild finished after 2m 18s — \(genome.name) waves a tiny flag for you!"
+            ),
             severity: .info,
             timestamp: Int64(Date().timeIntervalSince1970),
             relatedAppName: "xcodebuild",
@@ -1627,8 +1791,11 @@ final class AppController: ObservableObject {
     func triggerDemoHighTempAlert() {
         let ev = GuardianAlertEvent(
             kind: .highTemp,
-            title: "芯片持续高温提醒",
-            message: "SoC 温度连续高于 \(Int(guardianConfig.highTempThresholdC))°C，建议留意通风或拉高风扇曲线。",
+            title: L("芯片持续高温提醒", "Sustained High SoC Temp"),
+            message: L(
+                "SoC 温度连续高于 \(Int(guardianConfig.highTempThresholdC))°C，建议留意通风或拉高风扇曲线。",
+                "SoC stayed above \(Int(guardianConfig.highTempThresholdC))°C — check airflow or raise the fan curve."
+            ),
             severity: .warning,
             timestamp: Int64(Date().timeIntervalSince1970)
         )
@@ -1638,12 +1805,12 @@ final class AppController: ObservableObject {
     func copyProcessPID(pid: Int32) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(String(pid), forType: .string)
-        showRoomToast("已复制 PID \(pid)")
+        showRoomToast(L("已复制 PID \(pid)", "Copied PID \(pid)"))
     }
 
     func revealProcessInFinder(pid: Int32) {
         guard pid > 0, let path = ProcessCollector.executablePath(forPid: pid), !path.isEmpty else {
-            showRoomToast("未能定位 PID \(pid) 的可执行路径")
+            showRoomToast(L("未能定位 PID \(pid) 的可执行路径", "Could not locate executable for PID \(pid)"))
             return
         }
         let url = URL(fileURLWithPath: path)
@@ -1654,20 +1821,20 @@ final class AppController: ObservableObject {
     func terminateUserProcess(pid: Int32, name: String) -> Bool {
         let selfPid = ProcessInfo.processInfo.processIdentifier
         guard pid > 1, pid != selfPid else {
-            showRoomToast("已拦截系统关键进程或本程序自身（PID \(pid)）")
+            showRoomToast(L("已拦截系统关键进程或本程序自身（PID \(pid)）", "Blocked critical system process or PawStat itself (PID \(pid))"))
             return false
         }
         if let app = NSRunningApplication(processIdentifier: pid) {
             if app.terminate() {
-                showRoomToast("已向「\(name)」(PID \(pid)) 发送温和退出请求")
+                showRoomToast(L("已向「\(name)」(PID \(pid)) 发送温和退出请求", "Sent gentle quit request to \"\(name)\" (PID \(pid))"))
                 return true
             }
         }
         if kill(pid, SIGTERM) == 0 {
-            showRoomToast("已向「\(name)」(PID \(pid)) 发送温和终止信号 (SIGTERM)")
+            showRoomToast(L("已向「\(name)」(PID \(pid)) 发送温和终止信号 (SIGTERM)", "Sent SIGTERM to \"\(name)\" (PID \(pid))"))
             return true
         }
-        showRoomToast("无法温和退出「\(name)」(PID \(pid))，可能受权限保护")
+        showRoomToast(L("无法温和退出「\(name)」(PID \(pid))，可能受权限保护", "Unable to quit \"\(name)\" (PID \(pid)) — protected by permissions"))
         return false
     }
 
@@ -1680,12 +1847,12 @@ final class AppController: ObservableObject {
         preferredSpecies: PetSpecies?
     ) async -> AIPetCustomizationResult? {
         guard !imageData.isEmpty else {
-            aiStudioStatusMessage = "未读取到有效照片数据"
+            aiStudioStatusMessage = L("未读取到有效照片数据", "Could not read valid photo data")
             return nil
         }
 
         isAnalyzingPetPhoto = true
-        aiStudioStatusMessage = "正在本机抠图并识别毛色、花纹与五官…"
+        aiStudioStatusMessage = L("正在本机抠图并识别毛色、花纹与五官…", "Analyzing fur colors, pattern & features on-device…")
         defer { isAnalyzingPetPhoto = false }
 
         let resolvedName = petName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1701,12 +1868,15 @@ final class AppController: ObservableObject {
         }.value
 
         guard let result else {
-            aiStudioStatusMessage = "未能识别所选图片，请选择清晰的 PNG / JPEG / HEIC 照片"
+            aiStudioStatusMessage = L("未能识别所选图片，请选择清晰的 PNG / JPEG / HEIC 照片", "Could not analyze image — pick a clear PNG / JPEG / HEIC photo")
             return nil
         }
 
         aiCustomizationResult = result
-        aiStudioStatusMessage = "已通过本机识别生成「\(result.genome.name)」· \(result.breedHint)"
+        aiStudioStatusMessage = L(
+            "已通过本机识别生成「\(result.genome.name)」· \(result.breedHint)",
+            "Generated \"\(result.genome.name)\" on-device · \(result.breedHint)"
+        )
         return result
     }
 
@@ -1715,7 +1885,10 @@ final class AppController: ObservableObject {
         genomeStore.save(result.genome)
         refreshCachedIcons(force: true)
         refreshMenuBarStrip()
-        showRoomToast("已将「\(result.genome.name)」应用到温馨小屋、桌面小宠与菜单栏")
+        showRoomToast(L(
+            "已将「\(result.genome.name)」应用到温馨小屋、桌面小宠与菜单栏",
+            "Applied \"\(result.genome.name)\" to Room, Desktop Pet & Menu Bar"
+        ))
     }
 }
 
@@ -1843,6 +2016,7 @@ private struct MenuBarPopoverActiveBody: View {
     private let pinnedRoomHeight: CGFloat = 198
 
     var body: some View {
+        let _ = controller.appLanguage
         let showPinnedRoom = controller.menuBarConfig.activePopoverModules.contains(.pixelRoom)
         let scrollableModules = controller.menuBarConfig.activePopoverModules.filter { $0 != .pixelRoom }
         let snap = controller.snapshot
@@ -1862,10 +2036,10 @@ private struct MenuBarPopoverActiveBody: View {
                         .frame(width: 6, height: 6)
                     Text(
                         controller.isPetBreakSleeping
-                            ? "小憩睡觉 \(controller.pomodoro.formattedRemaining)"
+                            ? L("小憩睡觉 \(controller.pomodoro.formattedRemaining)", "Nap \(controller.pomodoro.formattedRemaining)")
                             : (controller.pomodoro.isFocusingActive
-                                ? "专注中 \(controller.pomodoro.formattedRemaining)"
-                                : (controller.activeLongTaskSummary.map { "守护 \($0.appName) \(GuardianAlertEngine.formatDuration($0.busySeconds))" }
+                                ? L("专注中 \(controller.pomodoro.formattedRemaining)", "Focus \(controller.pomodoro.formattedRemaining)")
+                                : (controller.activeLongTaskSummary.map { L("守护 \($0.appName) \(GuardianAlertEngine.formatDuration($0.busySeconds))", "Watching \($0.appName) \(GuardianAlertEngine.formatDuration($0.busySeconds))") }
                                     ?? (controller.activeMusicAppName.map { "♫ \($0)" }
                                         ?? "♪ \(controller.guardianConfig.ambientSound.displayName)")))
                     )
@@ -1880,7 +2054,7 @@ private struct MenuBarPopoverActiveBody: View {
                         Button {
                             controller.togglePomodoroPause()
                         } label: {
-                            Text(controller.pomodoro.isRunning ? "暂停" : "继续")
+                            Text(controller.pomodoro.isRunning ? L("暂停", "Pause") : L("继续", "Resume"))
                                 .font(.system(size: 9.5, weight: .bold))
                                 .foregroundStyle(Color(hex: 0x3B2314))
                                 .padding(.horizontal, 7)
@@ -1897,7 +2071,7 @@ private struct MenuBarPopoverActiveBody: View {
                                 controller.startPomodoroBreak()
                             }
                         } label: {
-                            Text(controller.isPetBreakSleeping ? "结束" : "小憩")
+                            Text(controller.isPetBreakSleeping ? L("结束", "End") : L("小憩", "Break"))
                                 .font(.system(size: 9.5, weight: .bold))
                                 .foregroundStyle(Color(hex: 0xFEF3C7))
                                 .padding(.horizontal, 7)
@@ -1912,7 +2086,7 @@ private struct MenuBarPopoverActiveBody: View {
                         Button {
                             controller.setAmbientSound(.off)
                         } label: {
-                            Text("关白噪")
+                            Text(L("关白噪", "Mute"))
                                 .font(.system(size: 9.5, weight: .bold))
                                 .foregroundStyle(Color(hex: 0xFEF3C7))
                                 .padding(.horizontal, 7)
@@ -2051,11 +2225,11 @@ private struct MenuBarPopoverActiveBody: View {
             // Clean Footer Bar
             HStack(spacing: 6) {
                 let isNightActive = controller.nightMode || controller.petLife.room.skyMode == .night
-                mattePill("换动作", active: false) { controller.randomActionNonce += 1 }
-                mattePill(isNightActive ? "日间" : "夜景", active: isNightActive) { controller.toggleNightMode() }
+                mattePill(L("换动作", "Action"), active: false) { controller.randomActionNonce += 1 }
+                mattePill(isNightActive ? L("日间", "Day") : L("夜景", "Night"), active: isNightActive) { controller.toggleNightMode() }
                 mattePill(controller.genome.name, active: false) { controller.cyclePresetPet() }
                 Spacer()
-                mattePill("打开主面板", active: true) {
+                mattePill(L("打开主面板", "Main Window"), active: true) {
                     detailPanel.hideImmediate()
                     controller.bringOrOpenMainWindow {
                         openWindow(id: "main-panel")
@@ -2103,13 +2277,17 @@ private struct MenuBarPopoverActiveBody: View {
 @MainActor
 enum PawStatAboutPresenter {
     static let appName = "PawStat"
-    static let appSubtitle = "Hardware Monitor & Pixel Pet for Mac"
+    static var appSubtitle: String {
+        L("Mac 硬件监控与像素桌搭宠物", "Hardware Monitor & Pixel Pet for Mac")
+    }
     static let shortVersion = "0.9.5"
     static let buildNumber = "2026.12"
     static let developerName = "listill"
     static let websiteDisplay = "github.com/listill/PawStat"
     static let websiteURL = URL(string: "https://github.com/listill/PawStat")!
-    static let copyright = "© 2026 listill. Open Source (GPLv3)."
+    static var copyright: String {
+        L("© 2026 listill. 开源免费 (GPLv3)。", "© 2026 listill. Open Source (GPLv3).")
+    }
 
     static func appIconImage(genome: PetGenome = .orangeCat, state: PetActivityState = .idle) -> NSImage? {
         guard let cg = DutyBadgeRenderer.renderMacOSAppIconCGImage(
@@ -2139,7 +2317,7 @@ enum PawStatAboutPresenter {
             ]
         ))
         credits.append(NSAttributedString(
-            string: "Developer: \(developerName)\n",
+            string: L("开发者：\(developerName)\n", "Developer: \(developerName)\n"),
             attributes: [
                 .font: NSFont.systemFont(ofSize: 11.5, weight: .medium),
                 .foregroundColor: NSColor.labelColor,
@@ -2265,7 +2443,7 @@ enum LiveAppSelfTestRunner {
             }
             if let dbg = pointerView.debugInspector?() {
                 check(dbg.hoveredProp == .plant, "Hover plant sets hoveredProp == .plant (got \(String(describing: dbg.hoveredProp)))")
-                check((dbg.hoveredHint ?? "").contains("盆栽"), "Hover plant displays Chinese tooltip: \(dbg.hoveredHint ?? "nil")")
+                check((dbg.hoveredHint ?? "").contains(L("盆栽", "Plant")), "Hover plant displays tooltip: \(dbg.hoveredHint ?? "nil")")
             }
             try? await Task.sleep(for: .milliseconds(200))
             saveWindowSnapshot(mainWin: mainWin, contentView: contentView, outDir: outDir, name: "01_hover_plant")
@@ -2282,7 +2460,7 @@ enum LiveAppSelfTestRunner {
             }
             try? await Task.sleep(for: .milliseconds(350))
             check(controller.petLife.room.lampMode != prevLamp, "Click lamp cycled mode \(prevLamp) -> \(controller.petLife.room.lampMode)")
-            check((controller.roomInteractionToast ?? "").contains("台灯"), "Click lamp showed toast: \(controller.roomInteractionToast ?? "nil")")
+            check((controller.roomInteractionToast ?? "").contains(L("台灯", "Lamp")), "Click lamp showed toast: \(controller.roomInteractionToast ?? "nil")")
             saveWindowSnapshot(mainWin: mainWin, contentView: contentView, outDir: outDir, name: "02_click_lamp")
 
             // 4. Click coffee station -> wait 3.2s while live telemetry ticks -> verify pet walks to coffeeBar & stays sipping!
@@ -2340,7 +2518,7 @@ enum LiveAppSelfTestRunner {
             if let dbg = pointerView.debugInspector?() {
                 check(controller.petLife.room.vinylSpinning, "Vinyl turntable is spinning")
                 check(dbg.headphonesDrop > 0.75, "Pet wears headphones while vinyl/music is active (headphonesDrop=\(String(format: "%.2f", dbg.headphonesDrop)))")
-                check((dbg.hoveredHint ?? "").contains("耳机"), "Vinyl hover tooltip mentions headphones combo: \(dbg.hoveredHint ?? "nil")")
+                check((dbg.hoveredHint ?? "").contains(L("耳机", "Headphones")), "Vinyl hover tooltip mentions headphones combo: \(dbg.hoveredHint ?? "nil")")
             }
             try? await Task.sleep(for: .milliseconds(200))
             saveWindowSnapshot(mainWin: mainWin, contentView: contentView, outDir: outDir, name: "05_vinyl_headphones_combo")
@@ -2419,7 +2597,7 @@ struct PawStatMacApp: App {
         .defaultSize(width: 1080, height: 660)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("关于 PawStat") {
+                Button(L("关于 PawStat", "About PawStat")) {
                     PawStatAboutPresenter.showStandardAboutPanel(
                         genome: controller.genome,
                         state: controller.snapshot.petActivityState

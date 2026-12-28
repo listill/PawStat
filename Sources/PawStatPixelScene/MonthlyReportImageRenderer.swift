@@ -238,7 +238,7 @@ public enum MonthlyReportImageRenderer {
             step: 4
         )
         drawText("PAWSTAT · 30-DAY CHRONICLE", x: 66, topY: 94, maxWidth: 276, size: 14, bold: true, monospaced: true, hex: "#FFFDF7")
-        drawText("30 天月度战绩报", x: 52, topY: 124, maxWidth: 420, size: 35, bold: true, hex: "#FFF9EE", pixelShadowHex: "#1A110D")
+        drawText(L("30 天月度战绩报", "30-Day Monthly Report"), x: 52, topY: 124, maxWidth: 460, size: PawL10n.isEnglish ? 31 : 35, bold: true, hex: "#FFF9EE", pixelShadowHex: "#1A110D")
 
         drawPixelBox(
             x: 548,
@@ -310,9 +310,12 @@ public enum MonthlyReportImageRenderer {
         )
         drawText(report.petRankTitle, x: 489, topY: 266, maxWidth: 212, size: 14, bold: true, hex: "#5C3A21", alignCenter: true)
 
-        drawText("主力协战应用：\(report.topAppName)", x: 268, topY: 304, maxWidth: 590, size: 17, bold: true, hex: "#4A3525")
+        drawText(L("主力协战应用：\(report.topAppName)", "Top Companion App: \(report.topAppName)"), x: 268, topY: 304, maxWidth: 590, size: 17, bold: true, hex: "#4A3525")
         drawText(
-            String(format: "30 天累计活跃 %d 天 · 日均整机功耗 %.1f W · 估算电费 ¥%.2f", report.activeDays, report.averageWatts, report.estimatedCostCNY),
+            L(
+                String(format: "30 天累计活跃 %d 天 · 日均整机功耗 %.1f W · 估算电费 ¥%.2f", report.activeDays, report.averageWatts, report.estimatedCostCNY),
+                String(format: "%d active days · Avg %.1f W · Est. Cost ¥%.2f", report.activeDays, report.averageWatts, report.estimatedCostCNY)
+            ),
             x: 268,
             topY: 336,
             maxWidth: 616,
@@ -336,9 +339,12 @@ public enum MonthlyReportImageRenderer {
             step: 4
         )
 
-        drawText("30 天每日活跃时长与能耗趋势", x: 76, topY: 418, maxWidth: 420, size: 18, bold: true, hex: "#FFF5E0")
+        drawText(L("30 天每日活跃时长与能耗趋势", "30-Day Activity & Energy Trend"), x: 76, topY: 418, maxWidth: 420, size: 18, bold: true, hex: "#FFF5E0")
         drawText(
-            String(format: "峰值 %.1fW · 日均 %.1fW · 合计 %.2f kWh", report.peakWatts, report.averageWatts, report.totalKwh),
+            L(
+                String(format: "峰值 %.1fW · 日均 %.1fW · 合计 %.2f kWh", report.peakWatts, report.averageWatts, report.totalKwh),
+                String(format: "Peak %.1fW · Avg %.1fW · Total %.2f kWh", report.peakWatts, report.averageWatts, report.totalKwh)
+            ),
             x: 884,
             topY: 421,
             maxWidth: 420,
@@ -417,12 +423,12 @@ public enum MonthlyReportImageRenderer {
         }
 
         let kpis: [KPITile] = [
-            KPITile(label: "累计陪伴时长", value: String(format: "%.1f h", report.totalCompanionHours), sub: "30 天在线值班", accent: "#D97706"),
-            KPITile(label: "AI 专注编程", value: String(format: "%.1f h", report.aiCodingHours), sub: "代码与推理协战", accent: "#0284C7"),
-            KPITile(label: "30 天耗电与电费", value: String(format: "%.2f 度", report.totalKwh), sub: String(format: "约 ¥%.2f 电费", report.estimatedCostCNY), accent: "#059669"),
-            KPITile(label: "峰值整机功耗", value: String(format: "%.1f W", report.peakWatts), sub: String(format: "日均 %.1f W", report.averageWatts), accent: "#EA580C"),
-            KPITile(label: "最高芯片温度", value: String(format: "%.1f °C", report.peakSocCelsius), sub: report.peakSocCelsius >= 80 ? "经历过高负载考验" : "散热清爽平稳", accent: "#DC2626"),
-            KPITile(label: "本月活跃天数", value: "\(report.activeDays) 天", sub: "坚持值班出勤", accent: "#7C3AED")
+            KPITile(label: L("累计陪伴时长", "Companion Hours"), value: String(format: "%.1f h", report.totalCompanionHours), sub: L("30 天在线值班", "30-day active watch"), accent: "#D97706"),
+            KPITile(label: L("AI 专注编程", "AI Focus Coding"), value: String(format: "%.1f h", report.aiCodingHours), sub: L("代码与推理协战", "Coding & AI assist"), accent: "#0284C7"),
+            KPITile(label: L("30 天耗电与电费", "30-Day Energy"), value: L(String(format: "%.2f 度", report.totalKwh), String(format: "%.2f kWh", report.totalKwh)), sub: L(String(format: "约 ¥%.2f 电费", report.estimatedCostCNY), String(format: "Est. ¥%.2f cost", report.estimatedCostCNY)), accent: "#059669"),
+            KPITile(label: L("峰值整机功耗", "Peak System Power"), value: String(format: "%.1f W", report.peakWatts), sub: L(String(format: "日均 %.1f W", report.averageWatts), String(format: "Daily avg %.1f W", report.averageWatts)), accent: "#EA580C"),
+            KPITile(label: L("最高芯片温度", "Peak SoC Temp"), value: String(format: "%.1f °C", report.peakSocCelsius), sub: report.peakSocCelsius >= 80 ? L("经历过高负载考验", "Tested by heavy loads") : L("散热清爽平稳", "Cool & steady thermals"), accent: "#DC2626"),
+            KPITile(label: L("本月活跃天数", "Active Days"), value: L("\(report.activeDays) 天", "\(report.activeDays) d"), sub: L("坚持值班出勤", "Consistent attendance"), accent: "#7C3AED")
         ]
 
         let tileW: CGFloat = 274
@@ -470,7 +476,7 @@ public enum MonthlyReportImageRenderer {
             bottomShadeHex: "#261017",
             step: 4
         )
-        drawText("月度荣誉像素勋章柜", x: 76, topY: 876, maxWidth: 340, size: 17, bold: true, hex: "#FEF3C7")
+        drawText(L("月度荣誉像素勋章柜", "Monthly Pixel Badge Case"), x: 76, topY: 876, maxWidth: 340, size: 17, bold: true, hex: "#FEF3C7")
         drawText("PINNED BADGES · \(min(3, pinnedBadges.count)) / 3", x: 884, topY: 879, maxWidth: 260, size: 12.5, bold: true, monospaced: true, hex: "#F5C26B", alignRight: true)
 
         let slotW: CGFloat = 262
@@ -495,7 +501,7 @@ public enum MonthlyReportImageRenderer {
                 }
                 drawText(badge.tier.displayName, x: bx + 92, topY: slotY + 16, maxWidth: 152, size: 12, bold: true, hex: "#FDE047")
                 drawText(badge.name, x: bx + 92, topY: slotY + 38, maxWidth: 156, size: 17, bold: true, hex: "#FFF7EB")
-                drawText("+\(badge.rewardCoins) 小鱼干币", x: bx + 92, topY: slotY + 64, maxWidth: 156, size: 12.5, bold: false, hex: "#E5C6CF")
+                drawText(L("+\(badge.rewardCoins) 小鱼干币", "+\(badge.rewardCoins) Fish Coins"), x: bx + 92, topY: slotY + 64, maxWidth: 156, size: 12.5, bold: false, hex: "#E5C6CF")
             } else {
                 drawPixelBox(
                     x: bx,
@@ -506,7 +512,7 @@ public enum MonthlyReportImageRenderer {
                     borderHex: "#57323A",
                     step: 4
                 )
-                drawText("空展位 · 待挂勋章", x: bx + slotW * 0.5, topY: slotY + 38, maxWidth: slotW - 24, size: 14, bold: true, hex: "#B9949F", alignCenter: true)
+                drawText(L("空展位 · 待挂勋章", "Empty Slot · Pin a Badge"), x: bx + slotW * 0.5, topY: slotY + 38, maxWidth: slotW - 24, size: 14, bold: true, hex: "#B9949F", alignCenter: true)
             }
         }
 
@@ -524,12 +530,12 @@ public enum MonthlyReportImageRenderer {
             bottomShadeHex: "#EFE2CC",
             step: 4
         )
-        drawText("本月高光纪要", x: 76, topY: 1050, maxWidth: 280, size: 18, bold: true, hex: "#2B2026")
+        drawText(L("本月高光纪要", "Monthly Highlights"), x: 76, topY: 1050, maxWidth: 280, size: 18, bold: true, hex: "#2B2026")
         drawText("MONTHLY HIGHLIGHTS", x: 884, topY: 1053, maxWidth: 240, size: 12.5, bold: true, monospaced: true, hex: "#9E7A56", alignRight: true)
         fillRect(76, 1080, 808, 2, hex: "#E3CFAF")
 
         let highlightLines = report.highlights.isEmpty
-            ? ["\(report.petName) 陪你平稳值守 \(report.hostName)，记录每一次专注与成长。"]
+            ? [L("\(report.petName) 陪你平稳值守 \(report.hostName)，记录每一次专注与成长。", "\(report.petName) stood steady watch on \(report.hostName), logging every focus session.")]
             : Array(report.highlights.prefix(3))
 
         for (idx, line) in highlightLines.enumerated() {

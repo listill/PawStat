@@ -13,11 +13,11 @@ public enum AmbientSoundKind: String, Codable, CaseIterable, Identifiable, Senda
 
     public var displayName: String {
         switch self {
-        case .off: return "关闭"
-        case .rain: return "窗外细雨"
-        case .keyboard: return "轻柔键盘"
-        case .cafe: return "暖屋咖啡馆"
-        case .roomHum: return "柔和白噪"
+        case .off: return L("关闭", "Off")
+        case .rain: return L("窗外细雨", "Window Rain")
+        case .keyboard: return L("轻柔键盘", "Soft Keyboard")
+        case .cafe: return L("暖屋咖啡馆", "Cozy Cafe")
+        case .roomHum: return L("柔和白噪", "Gentle Hum")
         }
     }
 }
@@ -30,8 +30,8 @@ public enum FloatingPetMode: String, Codable, CaseIterable, Identifiable, Sendab
 
     public var displayName: String {
         switch self {
-        case .miniPet: return "透明小宠"
-        case .miniRoom: return "迷你暖屋"
+        case .miniPet: return L("透明小宠", "Floating Pet")
+        case .miniRoom: return L("迷你暖屋", "Mini Room")
         }
     }
 }
@@ -46,10 +46,10 @@ public enum PomodoroPhase: String, Codable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .idle: return "待机"
-        case .focusing: return "专注中"
-        case .shortBreak: return "小憩中"
-        case .completed: return "已完成"
+        case .idle: return L("待机", "Idle")
+        case .focusing: return L("专注中", "Focusing")
+        case .shortBreak: return L("小憩中", "On Break")
+        case .completed: return L("已完成", "Done")
         }
     }
 }
@@ -507,8 +507,11 @@ public final class GuardianAlertEngine: @unchecked Sendable {
                     recordFireLocked(.highTemp, now: now)
                     events.append(GuardianAlertEvent(
                         kind: .highTemp,
-                        title: "芯片持续高温 · \(Int(round(temp)))°C",
-                        message: "SoC 温度已连续 \(sustained) 秒 ≥ \(Int(round(config.highTempThresholdC)))°C，建议检查散热或拉高风扇曲线。",
+                        title: L("芯片持续高温 · \(Int(round(temp)))°C", "Sustained High SoC Temp · \(Int(round(temp)))°C"),
+                        message: L(
+                            "SoC 温度已连续 \(sustained) 秒 ≥ \(Int(round(config.highTempThresholdC)))°C，建议检查散热或拉高风扇曲线。",
+                            "SoC temperature has stayed ≥ \(Int(round(config.highTempThresholdC)))°C for \(sustained)s. Check airflow or raise the fan curve."
+                        ),
                         severity: temp >= 95.0 ? .critical : .warning,
                         timestamp: now
                     ))
@@ -528,12 +531,21 @@ public final class GuardianAlertEngine: @unchecked Sendable {
                 if canFireLocked(.memoryPressure, now: now, cooldown: config.cooldownSeconds) {
                     recordFireLocked(.memoryPressure, now: now)
                     let swapStr = String(format: "%.1f GB", swapGB)
+                    let thresholdStr = String(format: "%.0f", config.swapThresholdGB)
                     let msg = isCriticalPressure
-                        ? "系统内存压力已进入告急状态（Swap \(swapStr)），建议清理空闲大内存标签页或应用。"
-                        : "系统 Swap 交换空间已达 \(swapStr)（阈值 \(String(format: "%.0f", config.swapThresholdGB)) GB），建议释放部分内存。"
+                        ? L(
+                            "系统内存压力已进入告急状态（Swap \(swapStr)），建议清理空闲大内存标签页或应用。",
+                            "System memory pressure is critical (Swap \(swapStr)). Consider closing idle memory-heavy tabs or apps."
+                        )
+                        : L(
+                            "系统 Swap 交换空间已达 \(swapStr)（阈值 \(thresholdStr) GB），建议释放部分内存。",
+                            "System swap usage reached \(swapStr) (threshold \(thresholdStr) GB). Consider freeing up some memory."
+                        )
                     events.append(GuardianAlertEvent(
                         kind: .memoryPressure,
-                        title: isCriticalPressure ? "内存压力告急" : "Swap 占用偏高 · \(swapStr)",
+                        title: isCriticalPressure
+                            ? L("内存压力告急", "Critical Memory Pressure")
+                            : L("Swap 占用偏高 · \(swapStr)", "High Swap Usage · \(swapStr)"),
                         message: msg,
                         severity: isCriticalPressure ? .critical : .warning,
                         timestamp: now
@@ -553,10 +565,14 @@ public final class GuardianAlertEngine: @unchecked Sendable {
                    canFireLocked(.lowDisk, now: now, cooldown: config.cooldownSeconds) {
                     recordFireLocked(.lowDisk, now: now)
                     let freeStr = String(format: "%.1f GB", freeGB)
+                    let minStr = String(format: "%.0f", config.lowDiskMinGB)
                     events.append(GuardianAlertEvent(
                         kind: .lowDisk,
-                        title: "磁盘空间不足 · \(vol.name)",
-                        message: "磁盘「\(vol.name)」剩余空间仅 \(freeStr)（低于 \(String(format: "%.0f", config.lowDiskMinGB)) GB），请及时清理缓存或大文件。",
+                        title: L("磁盘空间不足 · \(vol.name)", "Low Disk Space · \(vol.name)"),
+                        message: L(
+                            "磁盘「\(vol.name)」剩余空间仅 \(freeStr)（低于 \(minStr) GB），请及时清理缓存或大文件。",
+                            "Volume \"\(vol.name)\" has only \(freeStr) free (below \(minStr) GB). Clear caches or large files soon."
+                        ),
                         severity: freeGB < 3.0 ? .critical : .warning,
                         timestamp: now,
                         relatedAppName: vol.name
@@ -591,8 +607,11 @@ public final class GuardianAlertEngine: @unchecked Sendable {
                 let sustained = Int(now - (runawayStartByPid[offender.pid] ?? now))
                 events.append(GuardianAlertEvent(
                     kind: .runawayProcess,
-                    title: "进程持续高占 · \(offender.label)",
-                    message: "「\(offender.label)」(PID \(offender.pid)) 已连续 \(sustained) 秒 CPU 占用 \(Int(round(offender.cpuPercent)))%，可前往硬件详情确认或温和退出。",
+                    title: L("进程持续高占 · \(offender.label)", "Runaway Process · \(offender.label)"),
+                    message: L(
+                        "「\(offender.label)」(PID \(offender.pid)) 已连续 \(sustained) 秒 CPU 占用 \(Int(round(offender.cpuPercent)))%，可前往硬件详情确认或温和退出。",
+                        "\"\(offender.label)\" (PID \(offender.pid)) has held \(Int(round(offender.cpuPercent)))% CPU for \(sustained)s. Review or quit it in Hardware Details."
+                    ),
                     severity: .warning,
                     timestamp: now,
                     relatedAppName: offender.label
@@ -611,13 +630,20 @@ public final class GuardianAlertEngine: @unchecked Sendable {
                     recordFireLocked(.slowCharging, now: now)
                     let msg: String
                     if underpoweredAdapter, let w = bat.adapterWatts {
-                        msg = "当前电源适配器功率仅 \(w)W，高负载下可能供电不足或掉电。"
+                        msg = L(
+                            "当前电源适配器功率仅 \(w)W，高负载下可能供电不足或掉电。",
+                            "Current power adapter is only \(w)W and may drain under heavy load."
+                        )
                     } else {
-                        msg = "已插电但电池电量 \(bat.chargePercent)% 且整机功耗 \(String(format: "%.1f", snapshot.power.totalWatts))W，电源功率可能偏低。"
+                        let wattsStr = String(format: "%.1f", snapshot.power.totalWatts)
+                        msg = L(
+                            "已插电但电池电量 \(bat.chargePercent)% 且整机功耗 \(wattsStr)W，电源功率可能偏低。",
+                            "Plugged in at \(bat.chargePercent)% battery while drawing \(wattsStr)W — your charger wattage may be too low."
+                        )
                     }
                     events.append(GuardianAlertEvent(
                         kind: .slowCharging,
-                        title: "低瓦供电提醒",
+                        title: L("低瓦供电提醒", "Low-Wattage Charging"),
                         message: msg,
                         severity: .warning,
                         timestamp: now
@@ -667,8 +693,11 @@ public final class GuardianAlertEngine: @unchecked Sendable {
                                 let durStr = Self.formatDuration(task.busySeconds)
                                 events.append(GuardianAlertEvent(
                                     kind: .longTaskCompleted,
-                                    title: "长任务完成 · \(task.appName)",
-                                    message: "\(task.appName) 连续高负载运行 \(durStr) 后已顺利完成，宠物举起小旗报喜啦！",
+                                    title: L("长任务完成 · \(task.appName)", "Long Task Finished · \(task.appName)"),
+                                    message: L(
+                                        "\(task.appName) 连续高负载运行 \(durStr) 后已顺利完成，宠物举起小旗报喜啦！",
+                                        "\(task.appName) wrapped up after \(durStr) of heavy load — your buddy is waving a tiny victory flag!"
+                                    ),
                                     severity: .info,
                                     timestamp: now,
                                     relatedAppName: task.appName,
@@ -745,8 +774,8 @@ public final class GuardianAlertEngine: @unchecked Sendable {
         let m = s / 60
         let rem = s % 60
         if m > 0 {
-            return "\(m) 分 \(rem) 秒"
+            return L("\(m) 分 \(rem) 秒", "\(m)m \(rem)s")
         }
-        return "\(rem) 秒"
+        return L("\(rem) 秒", "\(rem)s")
     }
 }

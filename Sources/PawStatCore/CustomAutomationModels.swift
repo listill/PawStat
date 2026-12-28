@@ -18,14 +18,14 @@ public enum AIAppCategory: String, Codable, Sendable, CaseIterable, Identifiable
 
     public var displayName: String {
         switch self {
-        case .coding: return "写码开发"
-        case .agent: return "AI 代理"
-        case .llm: return "本地模型"
-        case .build: return "编译构建"
-        case .container: return "容器运维"
-        case .creative: return "创意设计"
-        case .media: return "影音渲染"
-        case .custom: return "自定义"
+        case .coding: return L("写码开发", "Coding")
+        case .agent: return L("AI 代理", "AI Agent")
+        case .llm: return L("本地模型", "Local LLM")
+        case .build: return L("编译构建", "Build")
+        case .container: return L("容器运维", "Containers")
+        case .creative: return L("创意设计", "Creative")
+        case .media: return L("影音渲染", "Media Render")
+        case .custom: return L("自定义", "Custom")
         }
     }
 }
@@ -106,35 +106,37 @@ public struct CustomAutomationConfig: Codable, Sendable, Equatable {
     public static let defaultConfig = CustomAutomationConfig()
 
     /// Ready-to-add inspiration presets users can enable with one click in the Guardian tab.
-    public static let sampleProcessRulePresets: [CustomProcessRule] = [
-        CustomProcessRule(
-            id: "preset_blender",
-            keyword: "blender",
-            displayName: "Blender 3D",
-            category: .creative,
-            targetState: .heavyBuild,
-            customBubbleText: "Blender 正在全力渲染，我去帮你盯着温度！",
-            minCPUPercent: 8.0
-        ),
-        CustomProcessRule(
-            id: "preset_finalcut",
-            keyword: "final cut",
-            displayName: "Final Cut Pro",
-            category: .media,
-            targetState: .heavyBuild,
-            customBubbleText: "剪辑导出中，喝口热茶等片子出炉～",
-            minCPUPercent: 8.0
-        ),
-        CustomProcessRule(
-            id: "preset_python",
-            keyword: "python",
-            displayName: "Python 训练脚本",
-            category: .llm,
-            targetState: .localLLM,
-            customBubbleText: "Python 正在跑任务，芯片火力全开中！",
-            minCPUPercent: 15.0
-        )
-    ]
+    public static var sampleProcessRulePresets: [CustomProcessRule] {
+        [
+            CustomProcessRule(
+                id: "preset_blender",
+                keyword: "blender",
+                displayName: "Blender 3D",
+                category: .creative,
+                targetState: .heavyBuild,
+                customBubbleText: L("Blender 正在全力渲染，我去帮你盯着温度！", "Blender is rendering at full throttle — I'll watch the temps for you!"),
+                minCPUPercent: 8.0
+            ),
+            CustomProcessRule(
+                id: "preset_finalcut",
+                keyword: "final cut",
+                displayName: "Final Cut Pro",
+                category: .media,
+                targetState: .heavyBuild,
+                customBubbleText: L("剪辑导出中，喝口热茶等片子出炉～", "Exporting your edit — grab some hot tea while it renders!"),
+                minCPUPercent: 8.0
+            ),
+            CustomProcessRule(
+                id: "preset_python",
+                keyword: "python",
+                displayName: L("Python 训练脚本", "Python Training"),
+                category: .llm,
+                targetState: .localLLM,
+                customBubbleText: L("Python 正在跑任务，芯片火力全开中！", "Python job running — Apple Silicon is firing on all cylinders!"),
+                minCPUPercent: 15.0
+            )
+        ]
+    }
 
     /// Resolves the highest-priority custom bubble text for the current active apps & pet state:
     /// 1) Enabled `CustomProcessRule` matched by a working `ActiveAIApp` with non-empty `customBubbleText`
@@ -421,18 +423,37 @@ public struct MonthlyBattleReport: Codable, Sendable, Equatable {
 
         let periodLabel: String = {
             if let first = dailyBuckets.first?.dateLabel, let last = dailyBuckets.last?.dateLabel, first != last {
-                return "\(first) – \(last)（近 \(activeDays) 天）"
+                return L("\(first) – \(last)（近 \(activeDays) 天）", "\(first) – \(last) (Last \(activeDays)d)")
             }
-            return "近 30 天值班月报"
+            return L("近 30 天值班月报", "Last 30-Day Duty Recap")
         }()
 
+        let hoursStr = String(format: "%.1f", totalCompanionHours)
+        let aiHoursStr = String(format: "%.1f", aiCodingHours)
+        let peakWattsStr = String(format: "%.1f", peakWatts)
+        let peakTempStr = String(format: "%.1f", peakSocCelsius)
+        let totalKwhStr = String(format: "%.2f", totalKwh)
+        let costStr = String(format: "%.2f", estimatedCostCNY)
+
         var highlights: [String] = []
-        highlights.append("累计并肩值班 \(activeDays) 天，共陪伴 \(String(format: "%.1f", totalCompanionHours)) 小时")
+        highlights.append(L(
+            "累计并肩值班 \(activeDays) 天，共陪伴 \(hoursStr) 小时",
+            "On duty together for \(activeDays) days, logging \(hoursStr) hours"
+        ))
         if aiCodingHours >= 0.5 {
-            highlights.append("专注写码与 AI 协作累计 \(String(format: "%.1f", aiCodingHours)) 小时")
+            highlights.append(L(
+                "专注写码与 AI 协作累计 \(aiHoursStr) 小时",
+                "Focused coding & AI pair sessions: \(aiHoursStr) hours"
+            ))
         }
-        highlights.append("区间峰值功耗 \(String(format: "%.1f", peakWatts))W，峰值温度 \(String(format: "%.1f", peakSocCelsius))°C")
-        highlights.append("累计耗电 \(String(format: "%.2f", totalKwh)) kWh（约 ¥\(String(format: "%.2f", estimatedCostCNY))），最常驻应用为 \(topAppName)")
+        highlights.append(L(
+            "区间峰值功耗 \(peakWattsStr)W，峰值温度 \(peakTempStr)°C",
+            "Peak power \(peakWattsStr)W, peak SoC temp \(peakTempStr)°C"
+        ))
+        highlights.append(L(
+            "累计耗电 \(totalKwhStr) kWh（约 ¥\(costStr)），最常驻应用为 \(topAppName)",
+            "Total energy \(totalKwhStr) kWh (~¥\(costStr)); top app: \(topAppName)"
+        ))
 
         return MonthlyBattleReport(
             petName: genome.name,

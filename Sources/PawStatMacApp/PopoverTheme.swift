@@ -1,6 +1,7 @@
 #if os(macOS)
 import SwiftUI
 import AppKit
+import PawStatCore
 
 /// Unified macOS pointer cursor + full-bounds hit area + subtle hover feedback.
 /// Fixes SwiftUI `.buttonStyle(.plain)` ignoring hits on transparent backgrounds (`Color.clear`)
@@ -128,6 +129,14 @@ public enum AppThemePreference: String, CaseIterable, Identifiable {
     case light = "浅色"
 
     public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .system: return L("跟随系统", "System")
+        case .dark: return L("深色", "Dark")
+        case .light: return L("浅色", "Light")
+        }
+    }
 }
 
 /// Light & Dark design tokens for the PawStat popover and control window.

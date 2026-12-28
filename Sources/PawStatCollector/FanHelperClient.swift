@@ -1,6 +1,7 @@
 #if os(macOS)
 import Foundation
 import Darwin
+import PawStatCore
 
 // MARK: - PawStat Fan Helper IPC Contract
 
@@ -221,7 +222,7 @@ public final class FanHelperClient: @unchecked Sendable {
     /// macOS Administrator Privileges dialog (Touch ID / password). Only called on explicit user action.
     public func installHelper() async -> FanHelperInstallOutcome {
         guard let sourceURL = Self.locateHelperBinaryURL() else {
-            return .binaryNotFound("未找到 PawStatFanHelper 可执行文件，请先重新编译项目。")
+            return .binaryNotFound(L("未找到 PawStatFanHelper 可执行文件，请先重新编译项目。", "PawStatFanHelper executable not found. Please rebuild the project."))
         }
 
         let tempPlistURL = FileManager.default.temporaryDirectory
@@ -229,7 +230,7 @@ public final class FanHelperClient: @unchecked Sendable {
         do {
             try Self.launchDaemonPlistXML().write(to: tempPlistURL, atomically: true, encoding: .utf8)
         } catch {
-            return .failed("无法准备 Helper 配置文件：\(error.localizedDescription)")
+            return .failed(L("无法准备 Helper 配置文件：\(error.localizedDescription)", "Failed to prepare Helper config: \(error.localizedDescription)"))
         }
         defer { try? FileManager.default.removeItem(at: tempPlistURL) }
 
@@ -254,7 +255,7 @@ public final class FanHelperClient: @unchecked Sendable {
 
         let result = await runAdminAppleScript(
             shellCommand: shellCmd,
-            prompt: "PawStat 需要安装可选的风扇控制组件 (PawStat Fan Helper)，以写入 AppleSMC 实时调节 Mac 风扇转速。"
+            prompt: L("PawStat 需要安装可选的风扇控制组件 (PawStat Fan Helper)，以写入 AppleSMC 实时调节 Mac 风扇转速。", "PawStat needs to install the optional PawStat Fan Helper to adjust Mac fan speeds via AppleSMC.")
         )
         switch result {
         case .cancelled:
@@ -269,7 +270,7 @@ public final class FanHelperClient: @unchecked Sendable {
                 }
                 try? await Task.sleep(for: .milliseconds(100))
             }
-            return .failed("Helper 已安装但服务尚未响应，请稍候重试。")
+            return .failed(L("Helper 已安装但服务尚未响应，请稍候重试。", "Helper installed, but the service is not responding yet. Please try again."))
         }
     }
 
@@ -289,7 +290,7 @@ public final class FanHelperClient: @unchecked Sendable {
 
         let result = await runAdminAppleScript(
             shellCommand: shellCmd,
-            prompt: "PawStat 将卸载可选的风扇控制组件 (PawStat Fan Helper) 并恢复系统自动风扇温控。"
+            prompt: L("PawStat 将卸载可选的风扇控制组件 (PawStat Fan Helper) 并恢复系统自动风扇温控。", "PawStat will uninstall the optional PawStat Fan Helper and restore macOS automatic fan control.")
         )
         switch result {
         case .cancelled:
@@ -338,7 +339,7 @@ public final class FanHelperClient: @unchecked Sendable {
                             continuation.resume(returning: .cancelled)
                         } else {
                             let clean = errText.trimmingCharacters(in: .whitespacesAndNewlines)
-                            continuation.resume(returning: .failed(clean.isEmpty ? "授权未完成（状态码 \(proc.terminationStatus)）" : clean))
+                            continuation.resume(returning: .failed(clean.isEmpty ? L("授权未完成（状态码 \(proc.terminationStatus)）", "Authorization incomplete (exit code \(proc.terminationStatus))") : clean))
                         }
                     }
                 } catch {

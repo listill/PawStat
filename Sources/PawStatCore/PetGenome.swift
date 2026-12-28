@@ -12,19 +12,19 @@ public enum PetSpecies: String, Codable, Sendable, CaseIterable, Identifiable {
 
     public var displayName: String {
         switch self {
-        case .cat: return "猫猫"
-        case .dog: return "狗狗"
-        case .redPanda: return "小熊猫"
-        case .capybara: return "水豚"
+        case .cat: return L("猫猫", "Cat")
+        case .dog: return L("狗狗", "Dog")
+        case .redPanda: return L("小熊猫", "Red Panda")
+        case .capybara: return L("水豚", "Capybara")
         }
     }
 
     public var shortLabel: String {
         switch self {
-        case .cat: return "猫"
-        case .dog: return "狗"
-        case .redPanda: return "小熊猫"
-        case .capybara: return "水豚"
+        case .cat: return L("猫", "Cat")
+        case .dog: return L("狗", "Dog")
+        case .redPanda: return L("小熊猫", "Red Panda")
+        case .capybara: return L("水豚", "Capybara")
         }
     }
 }
@@ -38,9 +38,9 @@ public enum PetBodyType: String, Codable, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .slim: return "修长"
-        case .standard: return "标准"
-        case .chubby: return "圆润"
+        case .slim: return L("修长", "Slim")
+        case .standard: return L("标准", "Standard")
+        case .chubby: return L("圆润", "Chubby")
         }
     }
 }
@@ -55,10 +55,10 @@ public enum PetEyeStyle: String, Codable, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .round: return "亮圆眼"
-        case .dot: return "豆豆眼"
-        case .cool: return "半眯酷眼"
-        case .heterochromia: return "异瞳"
+        case .round: return L("亮圆眼", "Bright Round")
+        case .dot: return L("豆豆眼", "Button Dot")
+        case .cool: return L("半眯酷眼", "Cool Half-Lid")
+        case .heterochromia: return L("异瞳", "Odd-Eyed")
         }
     }
 }
@@ -74,11 +74,11 @@ public enum PetEarStyle: String, Codable, Sendable, CaseIterable, Identifiable {
 
     public var displayName: String {
         switch self {
-        case .pointed: return "立耳"
-        case .folded: return "折耳"
-        case .bigEars: return "大耳"
-        case .floppy: return "垂耳"
-        case .airplane: return "飞机耳"
+        case .pointed: return L("立耳", "Pointed")
+        case .folded: return L("折耳", "Folded")
+        case .bigEars: return L("大耳", "Big Ears")
+        case .floppy: return L("垂耳", "Floppy")
+        case .airplane: return L("飞机耳", "Airplane")
         }
     }
 }
@@ -92,9 +92,9 @@ public enum PetEyePatch: String, Codable, Sendable, CaseIterable, Identifiable {
 
     public var displayName: String {
         switch self {
-        case .none: return "无"
-        case .left: return "左眼斑"
-        case .right: return "右眼斑"
+        case .none: return L("无", "None")
+        case .left: return L("左眼斑", "Left Patch")
+        case .right: return L("右眼斑", "Right Patch")
         }
     }
 }
@@ -111,12 +111,12 @@ public enum PetHeadwear: String, Codable, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .none: return "无"
-        case .headphones: return "降噪耳机"
-        case .beanie: return "毛线帽"
-        case .beret: return "贝雷帽"
-        case .sprout: return "发芽小草"
-        case .crown: return "像素皇冠"
+        case .none: return L("无", "None")
+        case .headphones: return L("降噪耳机", "Headphones")
+        case .beanie: return L("毛线帽", "Beanie")
+        case .beret: return L("贝雷帽", "Beret")
+        case .sprout: return L("发芽小草", "Sprout")
+        case .crown: return L("像素皇冠", "Pixel Crown")
         }
     }
 }
@@ -131,10 +131,10 @@ public enum PetEyewear: String, Codable, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .none: return "无"
-        case .cyberVisor: return "赛博墨镜"
-        case .roundGlasses: return "圆框眼镜"
-        case .goggles: return "护目镜"
+        case .none: return L("无", "None")
+        case .cyberVisor: return L("赛博墨镜", "Cyber Visor")
+        case .roundGlasses: return L("圆框眼镜", "Round Glasses")
+        case .goggles: return L("护目镜", "Goggles")
         }
     }
 }
@@ -150,11 +150,11 @@ public enum PetNeckwear: String, Codable, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .none: return "无"
-        case .bellCollar: return "铃铛项圈"
-        case .plaidScarf: return "格子围巾"
-        case .bowtie: return "小领结"
-        case .dutyBadge: return "值班工牌"
+        case .none: return L("无", "None")
+        case .bellCollar: return L("铃铛项圈", "Bell Collar")
+        case .plaidScarf: return L("格子围巾", "Plaid Scarf")
+        case .bowtie: return L("小领结", "Bowtie")
+        case .dutyBadge: return L("值班工牌", "Duty Badge")
         }
     }
 }
@@ -170,11 +170,11 @@ public enum PetHandProp: String, Codable, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .none: return "无"
-        case .coffeeCup: return "热咖啡杯"
-        case .matchaBowl: return "抹茶碗"
-        case .driedFish: return "像素小鱼干"
-        case .miniDriver: return "迷你螺丝刀"
+        case .none: return L("无", "None")
+        case .coffeeCup: return L("热咖啡杯", "Hot Coffee")
+        case .matchaBowl: return L("抹茶碗", "Matcha Bowl")
+        case .driedFish: return L("像素小鱼干", "Pixel Fish Snack")
+        case .miniDriver: return L("迷你螺丝刀", "Mini Driver")
         }
     }
 }
@@ -387,344 +387,374 @@ public struct PetGenome: Codable, Sendable, Equatable, Identifiable {
 
     // MARK: - 14 Kawaii Chibi Presets (6 original IDs preserved + 8 Phase 2 presets)
 
-    public static let orangeCat = PetGenome(
-        petId: "pet_01_daju",
-        name: "大橘",
-        species: .cat,
-        bodyTemplate: "cat_chubby",
-        bodyType: .chubby,
-        earStyle: .pointed,
-        eyeStyle: .round,
-        pattern: "tabby_bicolor",
-        palette: PetPalette(
-            primaryFur: "#F0A554",
-            secondaryFur: "#C5712E",
-            bellyFur: "#FFF5E8",
-            earInner: "#F7B2B7",
-            eyes: "#4CD97B",
-            secondaryEye: "#F59E0B",
-            nose: "#E88290",
-            collar: "#E04848"
-        ),
-        markings: PetMarkings(whitePaws: true, whiteTailTip: true, foreheadM: true, eyePatch: .none, blush: true, whiskers: true, whiteScarf: false, backStripes: true),
-        accessories: PetAccessories(collarBell: true, cyberVisorColor: "#38BDF8", neckwear: .bellCollar)
-    )
+    public static var orangeCat: PetGenome {
+        PetGenome(
+            petId: "pet_01_daju",
+            name: L("大橘", "Marmalade"),
+            species: .cat,
+            bodyTemplate: "cat_chubby",
+            bodyType: .chubby,
+            earStyle: .pointed,
+            eyeStyle: .round,
+            pattern: "tabby_bicolor",
+            palette: PetPalette(
+                primaryFur: "#F0A554",
+                secondaryFur: "#C5712E",
+                bellyFur: "#FFF5E8",
+                earInner: "#F7B2B7",
+                eyes: "#4CD97B",
+                secondaryEye: "#F59E0B",
+                nose: "#E88290",
+                collar: "#E04848"
+            ),
+            markings: PetMarkings(whitePaws: true, whiteTailTip: true, foreheadM: true, eyePatch: .none, blush: true, whiskers: true, whiteScarf: false, backStripes: true),
+            accessories: PetAccessories(collarBell: true, cyberVisorColor: "#38BDF8", neckwear: .bellCollar)
+        )
+    }
 
-    public static let shibaDog = PetGenome(
-        petId: "pet_02_achai",
-        name: "阿柴",
-        species: .dog,
-        bodyTemplate: "dog_shiba",
-        bodyType: .standard,
-        earStyle: .pointed,
-        eyeStyle: .round,
-        pattern: "bicolor",
-        palette: PetPalette(
-            primaryFur: "#E89B4C",
-            secondaryFur: "#B86B2B",
-            bellyFur: "#FFF6EA",
-            earInner: "#F2B2AC",
-            eyes: "#2B201A",
-            secondaryEye: "#F59E0B",
-            nose: "#2A1F1C",
-            collar: "#22C55E"
-        ),
-        markings: PetMarkings(whitePaws: true, whiteTailTip: true, foreheadM: false, eyePatch: .none, blush: true, whiskers: false, whiteScarf: true, backStripes: false),
-        accessories: PetAccessories(collarBell: true, cyberVisorColor: "#F59E0B", neckwear: .bellCollar)
-    )
+    public static var shibaDog: PetGenome {
+        PetGenome(
+            petId: "pet_02_achai",
+            name: L("阿柴", "Shiba"),
+            species: .dog,
+            bodyTemplate: "dog_shiba",
+            bodyType: .standard,
+            earStyle: .pointed,
+            eyeStyle: .round,
+            pattern: "bicolor",
+            palette: PetPalette(
+                primaryFur: "#E89B4C",
+                secondaryFur: "#B86B2B",
+                bellyFur: "#FFF6EA",
+                earInner: "#F2B2AC",
+                eyes: "#2B201A",
+                secondaryEye: "#F59E0B",
+                nose: "#2A1F1C",
+                collar: "#22C55E"
+            ),
+            markings: PetMarkings(whitePaws: true, whiteTailTip: true, foreheadM: false, eyePatch: .none, blush: true, whiskers: false, whiteScarf: true, backStripes: false),
+            accessories: PetAccessories(collarBell: true, cyberVisorColor: "#F59E0B", neckwear: .bellCollar)
+        )
+    }
 
-    public static let cyberBlackCat = PetGenome(
-        petId: "pet_03_heihei",
-        name: "煤球",
-        species: .cat,
-        bodyTemplate: "cat_sleek",
-        bodyType: .slim,
-        earStyle: .pointed,
-        eyeStyle: .round,
-        pattern: "solid",
-        palette: PetPalette(
-            primaryFur: "#383C4D",
-            secondaryFur: "#222532",
-            bellyFur: "#4D5368",
-            earInner: "#DA8FA2",
-            eyes: "#FACC15",
-            secondaryEye: "#38BDF8",
-            nose: "#E695A6",
-            collar: "#38BDF8"
-        ),
-        markings: PetMarkings(whitePaws: true, whiteTailTip: false, foreheadM: false, eyePatch: .none, blush: true, whiskers: true, whiteScarf: false, backStripes: false),
-        accessories: PetAccessories(collarBell: true, cyberVisorColor: "#F43F5E", neckwear: .bellCollar)
-    )
+    public static var cyberBlackCat: PetGenome {
+        PetGenome(
+            petId: "pet_03_heihei",
+            name: L("煤球", "Sooty"),
+            species: .cat,
+            bodyTemplate: "cat_sleek",
+            bodyType: .slim,
+            earStyle: .pointed,
+            eyeStyle: .round,
+            pattern: "solid",
+            palette: PetPalette(
+                primaryFur: "#383C4D",
+                secondaryFur: "#222532",
+                bellyFur: "#4D5368",
+                earInner: "#DA8FA2",
+                eyes: "#FACC15",
+                secondaryEye: "#38BDF8",
+                nose: "#E695A6",
+                collar: "#38BDF8"
+            ),
+            markings: PetMarkings(whitePaws: true, whiteTailTip: false, foreheadM: false, eyePatch: .none, blush: true, whiskers: true, whiteScarf: false, backStripes: false),
+            accessories: PetAccessories(collarBell: true, cyberVisorColor: "#F43F5E", neckwear: .bellCollar)
+        )
+    }
 
-    public static let calicoFoldCat = PetGenome(
-        petId: "pet_04_sanhua",
-        name: "团子",
-        species: .cat,
-        bodyTemplate: "cat_chubby",
-        bodyType: .chubby,
-        earStyle: .folded,
-        eyeStyle: .round,
-        pattern: "calico",
-        palette: PetPalette(
-            primaryFur: "#FAF4EB",
-            secondaryFur: "#EE9446",
-            bellyFur: "#FFFFFF",
-            earInner: "#F7B2B7",
-            eyes: "#38BDF8",
-            secondaryEye: "#F59E0B",
-            nose: "#F094A2",
-            collar: "#EC4899"
-        ),
-        markings: PetMarkings(whitePaws: true, whiteTailTip: false, foreheadM: false, eyePatch: .right, blush: true, whiskers: true, whiteScarf: false, backStripes: false),
-        accessories: PetAccessories(collarBell: true, cyberVisorColor: "#22D3EE", neckwear: .bellCollar)
-    )
+    public static var calicoFoldCat: PetGenome {
+        PetGenome(
+            petId: "pet_04_sanhua",
+            name: L("团子", "Mochi"),
+            species: .cat,
+            bodyTemplate: "cat_chubby",
+            bodyType: .chubby,
+            earStyle: .folded,
+            eyeStyle: .round,
+            pattern: "calico",
+            palette: PetPalette(
+                primaryFur: "#FAF4EB",
+                secondaryFur: "#EE9446",
+                bellyFur: "#FFFFFF",
+                earInner: "#F7B2B7",
+                eyes: "#38BDF8",
+                secondaryEye: "#F59E0B",
+                nose: "#F094A2",
+                collar: "#EC4899"
+            ),
+            markings: PetMarkings(whitePaws: true, whiteTailTip: false, foreheadM: false, eyePatch: .right, blush: true, whiskers: true, whiteScarf: false, backStripes: false),
+            accessories: PetAccessories(collarBell: true, cyberVisorColor: "#22D3EE", neckwear: .bellCollar)
+        )
+    }
 
-    public static let corgiDog = PetGenome(
-        petId: "pet_05_keji",
-        name: "土豆",
-        species: .dog,
-        bodyTemplate: "dog_corgi",
-        bodyType: .chubby,
-        earStyle: .bigEars,
-        eyeStyle: .round,
-        pattern: "bicolor",
-        palette: PetPalette(
-            primaryFur: "#EEA856",
-            secondaryFur: "#C27834",
-            bellyFur: "#FFFBF2",
-            earInner: "#F6B3B3",
-            eyes: "#342218",
-            secondaryEye: "#F59E0B",
-            nose: "#2A1F1B",
-            collar: "#F59E0B"
-        ),
-        markings: PetMarkings(whitePaws: true, whiteTailTip: true, foreheadM: false, eyePatch: .none, blush: true, whiskers: false, whiteScarf: true, backStripes: false),
-        accessories: PetAccessories(collarBell: false, cyberVisorColor: "#38BDF8", neckwear: .none)
-    )
+    public static var corgiDog: PetGenome {
+        PetGenome(
+            petId: "pet_05_keji",
+            name: L("土豆", "Tater"),
+            species: .dog,
+            bodyTemplate: "dog_corgi",
+            bodyType: .chubby,
+            earStyle: .bigEars,
+            eyeStyle: .round,
+            pattern: "bicolor",
+            palette: PetPalette(
+                primaryFur: "#EEA856",
+                secondaryFur: "#C27834",
+                bellyFur: "#FFFBF2",
+                earInner: "#F6B3B3",
+                eyes: "#342218",
+                secondaryEye: "#F59E0B",
+                nose: "#2A1F1B",
+                collar: "#F59E0B"
+            ),
+            markings: PetMarkings(whitePaws: true, whiteTailTip: true, foreheadM: false, eyePatch: .none, blush: true, whiskers: false, whiteScarf: true, backStripes: false),
+            accessories: PetAccessories(collarBell: false, cyberVisorColor: "#38BDF8", neckwear: .none)
+        )
+    }
 
-    public static let goldenDog = PetGenome(
-        petId: "pet_06_jinmao",
-        name: "布丁",
-        species: .dog,
-        bodyTemplate: "dog_golden",
-        bodyType: .standard,
-        earStyle: .floppy,
-        eyeStyle: .round,
-        pattern: "solid",
-        palette: PetPalette(
-            primaryFur: "#F3CC7E",
-            secondaryFur: "#CFA04E",
-            bellyFur: "#FFF6E3",
-            earInner: "#E6B28B",
-            eyes: "#382516",
-            secondaryEye: "#F59E0B",
-            nose: "#2E211D",
-            collar: "#EF4444"
-        ),
-        markings: PetMarkings(whitePaws: false, whiteTailTip: false, foreheadM: false, eyePatch: .none, blush: true, whiskers: false, whiteScarf: false, backStripes: false),
-        accessories: PetAccessories(collarBell: true, cyberVisorColor: "#34D399", neckwear: .plaidScarf)
-    )
+    public static var goldenDog: PetGenome {
+        PetGenome(
+            petId: "pet_06_jinmao",
+            name: L("布丁", "Pudding"),
+            species: .dog,
+            bodyTemplate: "dog_golden",
+            bodyType: .standard,
+            earStyle: .floppy,
+            eyeStyle: .round,
+            pattern: "solid",
+            palette: PetPalette(
+                primaryFur: "#F3CC7E",
+                secondaryFur: "#CFA04E",
+                bellyFur: "#FFF6E3",
+                earInner: "#E6B28B",
+                eyes: "#382516",
+                secondaryEye: "#F59E0B",
+                nose: "#2E211D",
+                collar: "#EF4444"
+            ),
+            markings: PetMarkings(whitePaws: false, whiteTailTip: false, foreheadM: false, eyePatch: .none, blush: true, whiskers: false, whiteScarf: false, backStripes: false),
+            accessories: PetAccessories(collarBell: true, cyberVisorColor: "#34D399", neckwear: .plaidScarf)
+        )
+    }
 
-    public static let americanShorthairCat = PetGenome(
-        petId: "pet_07_meiduan",
-        name: "美短",
-        species: .cat,
-        bodyTemplate: "cat_standard",
-        bodyType: .standard,
-        earStyle: .pointed,
-        eyeStyle: .round,
-        pattern: "silver_tabby",
-        palette: PetPalette(
-            primaryFur: "#D4DAE2",
-            secondaryFur: "#778191",
-            bellyFur: "#F9FAFB",
-            earInner: "#F2B4BE",
-            eyes: "#34D399",
-            secondaryEye: "#F59E0B",
-            nose: "#E3909C",
-            collar: "#3B82F6"
-        ),
-        markings: PetMarkings(whitePaws: true, whiteTailTip: false, foreheadM: true, eyePatch: .none, blush: true, whiskers: true, whiteScarf: true, backStripes: true),
-        accessories: PetAccessories(collarBell: true, cyberVisorColor: "#38BDF8", neckwear: .bowtie)
-    )
+    public static var americanShorthairCat: PetGenome {
+        PetGenome(
+            petId: "pet_07_meiduan",
+            name: L("美短", "Silver"),
+            species: .cat,
+            bodyTemplate: "cat_standard",
+            bodyType: .standard,
+            earStyle: .pointed,
+            eyeStyle: .round,
+            pattern: "silver_tabby",
+            palette: PetPalette(
+                primaryFur: "#D4DAE2",
+                secondaryFur: "#778191",
+                bellyFur: "#F9FAFB",
+                earInner: "#F2B4BE",
+                eyes: "#34D399",
+                secondaryEye: "#F59E0B",
+                nose: "#E3909C",
+                collar: "#3B82F6"
+            ),
+            markings: PetMarkings(whitePaws: true, whiteTailTip: false, foreheadM: true, eyePatch: .none, blush: true, whiskers: true, whiteScarf: true, backStripes: true),
+            accessories: PetAccessories(collarBell: true, cyberVisorColor: "#38BDF8", neckwear: .bowtie)
+        )
+    }
 
-    public static let siameseCat = PetGenome(
-        petId: "pet_08_xianluo",
-        name: "暹罗",
-        species: .cat,
-        bodyTemplate: "cat_sleek",
-        bodyType: .slim,
-        earStyle: .pointed,
-        eyeStyle: .round,
-        pattern: "seal_point",
-        palette: PetPalette(
-            primaryFur: "#F5EBDC",
-            secondaryFur: "#5A4033",
-            bellyFur: "#FDF8F0",
-            earInner: "#9E7866",
-            eyes: "#38BDF8",
-            secondaryEye: "#60A5FA",
-            nose: "#4A3429",
-            collar: "#8B5CF6"
-        ),
-        markings: PetMarkings(whitePaws: false, whiteTailTip: false, foreheadM: false, eyePatch: .none, blush: true, whiskers: true, whiteScarf: false, backStripes: false),
-        accessories: PetAccessories(collarBell: true, cyberVisorColor: "#60A5FA", headwear: .none, neckwear: .bellCollar)
-    )
+    public static var siameseCat: PetGenome {
+        PetGenome(
+            petId: "pet_08_xianluo",
+            name: L("暹罗", "Siamese"),
+            species: .cat,
+            bodyTemplate: "cat_sleek",
+            bodyType: .slim,
+            earStyle: .pointed,
+            eyeStyle: .round,
+            pattern: "seal_point",
+            palette: PetPalette(
+                primaryFur: "#F5EBDC",
+                secondaryFur: "#5A4033",
+                bellyFur: "#FDF8F0",
+                earInner: "#9E7866",
+                eyes: "#38BDF8",
+                secondaryEye: "#60A5FA",
+                nose: "#4A3429",
+                collar: "#8B5CF6"
+            ),
+            markings: PetMarkings(whitePaws: false, whiteTailTip: false, foreheadM: false, eyePatch: .none, blush: true, whiskers: true, whiteScarf: false, backStripes: false),
+            accessories: PetAccessories(collarBell: true, cyberVisorColor: "#60A5FA", headwear: .none, neckwear: .bellCollar)
+        )
+    }
 
-    public static let tuxedoCat = PetGenome(
-        petId: "pet_09_nainiu",
-        name: "奶牛",
-        species: .cat,
-        bodyTemplate: "cat_standard",
-        bodyType: .standard,
-        earStyle: .airplane,
-        eyeStyle: .round,
-        pattern: "tuxedo",
-        palette: PetPalette(
-            primaryFur: "#FAF9F7",
-            secondaryFur: "#2D313D",
-            bellyFur: "#FFFFFF",
-            earInner: "#F6B4BC",
-            eyes: "#F59E0B",
-            secondaryEye: "#38BDF8",
-            nose: "#EE94A2",
-            collar: "#EF4444"
-        ),
-        markings: PetMarkings(whitePaws: true, whiteTailTip: true, foreheadM: false, eyePatch: .left, blush: true, whiskers: true, whiteScarf: true, backStripes: false),
-        accessories: PetAccessories(collarBell: true, cyberVisorColor: "#F59E0B", neckwear: .bowtie)
-    )
+    public static var tuxedoCat: PetGenome {
+        PetGenome(
+            petId: "pet_09_nainiu",
+            name: L("奶牛", "Tuxedo"),
+            species: .cat,
+            bodyTemplate: "cat_standard",
+            bodyType: .standard,
+            earStyle: .airplane,
+            eyeStyle: .round,
+            pattern: "tuxedo",
+            palette: PetPalette(
+                primaryFur: "#FAF9F7",
+                secondaryFur: "#2D313D",
+                bellyFur: "#FFFFFF",
+                earInner: "#F6B4BC",
+                eyes: "#F59E0B",
+                secondaryEye: "#38BDF8",
+                nose: "#EE94A2",
+                collar: "#EF4444"
+            ),
+            markings: PetMarkings(whitePaws: true, whiteTailTip: true, foreheadM: false, eyePatch: .left, blush: true, whiskers: true, whiteScarf: true, backStripes: false),
+            accessories: PetAccessories(collarBell: true, cyberVisorColor: "#F59E0B", neckwear: .bowtie)
+        )
+    }
 
-    public static let britishBlueCat = PetGenome(
-        petId: "pet_10_lanmao",
-        name: "蓝猫",
-        species: .cat,
-        bodyTemplate: "cat_chubby",
-        bodyType: .chubby,
-        earStyle: .folded,
-        eyeStyle: .round,
-        pattern: "solid_blue",
-        palette: PetPalette(
-            primaryFur: "#8896A8",
-            secondaryFur: "#627084",
-            bellyFur: "#C4CDD8",
-            earInner: "#E3B0BC",
-            eyes: "#F59E0B",
-            secondaryEye: "#FBBF24",
-            nose: "#5D6878",
-            collar: "#D97706"
-        ),
-        markings: PetMarkings(whitePaws: false, whiteTailTip: false, foreheadM: false, eyePatch: .none, blush: true, whiskers: true, whiteScarf: false, backStripes: false),
-        accessories: PetAccessories(collarBell: true, cyberVisorColor: "#F59E0B", eyewear: .none, neckwear: .bellCollar)
-    )
+    public static var britishBlueCat: PetGenome {
+        PetGenome(
+            petId: "pet_10_lanmao",
+            name: L("蓝猫", "Blue"),
+            species: .cat,
+            bodyTemplate: "cat_chubby",
+            bodyType: .chubby,
+            earStyle: .folded,
+            eyeStyle: .round,
+            pattern: "solid_blue",
+            palette: PetPalette(
+                primaryFur: "#8896A8",
+                secondaryFur: "#627084",
+                bellyFur: "#C4CDD8",
+                earInner: "#E3B0BC",
+                eyes: "#F59E0B",
+                secondaryEye: "#FBBF24",
+                nose: "#5D6878",
+                collar: "#D97706"
+            ),
+            markings: PetMarkings(whitePaws: false, whiteTailTip: false, foreheadM: false, eyePatch: .none, blush: true, whiskers: true, whiteScarf: false, backStripes: false),
+            accessories: PetAccessories(collarBell: true, cyberVisorColor: "#F59E0B", eyewear: .none, neckwear: .bellCollar)
+        )
+    }
 
-    public static let borderCollieDog = PetGenome(
-        petId: "pet_11_bianmu",
-        name: "边牧",
-        species: .dog,
-        bodyTemplate: "dog_sleek",
-        bodyType: .slim,
-        earStyle: .pointed,
-        eyeStyle: .heterochromia,
-        pattern: "collie_bicolor",
-        palette: PetPalette(
-            primaryFur: "#353B48",
-            secondaryFur: "#20242E",
-            bellyFur: "#F9FBFD",
-            earInner: "#DFA6AC",
-            eyes: "#5C402F",
-            secondaryEye: "#38BDF8",
-            nose: "#22252F",
-            collar: "#10B981"
-        ),
-        markings: PetMarkings(whitePaws: true, whiteTailTip: true, foreheadM: false, eyePatch: .none, blush: true, whiskers: false, whiteScarf: true, backStripes: false),
-        accessories: PetAccessories(collarBell: false, cyberVisorColor: "#38BDF8", neckwear: .dutyBadge)
-    )
+    public static var borderCollieDog: PetGenome {
+        PetGenome(
+            petId: "pet_11_bianmu",
+            name: L("边牧", "Collie"),
+            species: .dog,
+            bodyTemplate: "dog_sleek",
+            bodyType: .slim,
+            earStyle: .pointed,
+            eyeStyle: .heterochromia,
+            pattern: "collie_bicolor",
+            palette: PetPalette(
+                primaryFur: "#353B48",
+                secondaryFur: "#20242E",
+                bellyFur: "#F9FBFD",
+                earInner: "#DFA6AC",
+                eyes: "#5C402F",
+                secondaryEye: "#38BDF8",
+                nose: "#22252F",
+                collar: "#10B981"
+            ),
+            markings: PetMarkings(whitePaws: true, whiteTailTip: true, foreheadM: false, eyePatch: .none, blush: true, whiskers: false, whiteScarf: true, backStripes: false),
+            accessories: PetAccessories(collarBell: false, cyberVisorColor: "#38BDF8", neckwear: .dutyBadge)
+        )
+    }
 
-    public static let samoyedDog = PetGenome(
-        petId: "pet_12_samoye",
-        name: "萨摩耶",
-        species: .dog,
-        bodyTemplate: "dog_chubby",
-        bodyType: .chubby,
-        earStyle: .pointed,
-        eyeStyle: .dot,
-        pattern: "fluffy_white",
-        palette: PetPalette(
-            primaryFur: "#FFFDF9",
-            secondaryFur: "#ECE6D8",
-            bellyFur: "#FFFFFF",
-            earInner: "#F7BEC2",
-            eyes: "#261E1B",
-            secondaryEye: "#261E1B",
-            nose: "#2E2522",
-            collar: "#38BDF8"
-        ),
-        markings: PetMarkings(whitePaws: true, whiteTailTip: true, foreheadM: false, eyePatch: .none, blush: true, whiskers: false, whiteScarf: true, backStripes: false),
-        accessories: PetAccessories(collarBell: true, cyberVisorColor: "#38BDF8", neckwear: .plaidScarf)
-    )
+    public static var samoyedDog: PetGenome {
+        PetGenome(
+            petId: "pet_12_samoye",
+            name: L("萨摩耶", "Samoyed"),
+            species: .dog,
+            bodyTemplate: "dog_chubby",
+            bodyType: .chubby,
+            earStyle: .pointed,
+            eyeStyle: .dot,
+            pattern: "fluffy_white",
+            palette: PetPalette(
+                primaryFur: "#FFFDF9",
+                secondaryFur: "#ECE6D8",
+                bellyFur: "#FFFFFF",
+                earInner: "#F7BEC2",
+                eyes: "#261E1B",
+                secondaryEye: "#261E1B",
+                nose: "#2E2522",
+                collar: "#38BDF8"
+            ),
+            markings: PetMarkings(whitePaws: true, whiteTailTip: true, foreheadM: false, eyePatch: .none, blush: true, whiskers: false, whiteScarf: true, backStripes: false),
+            accessories: PetAccessories(collarBell: true, cyberVisorColor: "#38BDF8", neckwear: .plaidScarf)
+        )
+    }
 
-    public static let redPanda = PetGenome(
-        petId: "pet_13_redpanda",
-        name: "小熊猫",
-        species: .redPanda,
-        bodyTemplate: "red_panda_chubby",
-        bodyType: .chubby,
-        earStyle: .pointed,
-        eyeStyle: .round,
-        pattern: "ring_tail",
-        palette: PetPalette(
-            primaryFur: "#DF6F38",
-            secondaryFur: "#5D2A1A",
-            bellyFur: "#4A251B",
-            earInner: "#FAF4EA",
-            eyes: "#231915",
-            secondaryEye: "#F59E0B",
-            nose: "#1F1715",
-            collar: "#16A34A"
-        ),
-        markings: PetMarkings(whitePaws: false, whiteTailTip: true, foreheadM: false, eyePatch: .none, blush: true, whiskers: true, whiteScarf: true, backStripes: true),
-        accessories: PetAccessories(collarBell: false, cyberVisorColor: "#34D399", headwear: .none, neckwear: .none)
-    )
+    public static var redPanda: PetGenome {
+        PetGenome(
+            petId: "pet_13_redpanda",
+            name: L("小熊猫", "Red Panda"),
+            species: .redPanda,
+            bodyTemplate: "red_panda_chubby",
+            bodyType: .chubby,
+            earStyle: .pointed,
+            eyeStyle: .round,
+            pattern: "ring_tail",
+            palette: PetPalette(
+                primaryFur: "#DF6F38",
+                secondaryFur: "#5D2A1A",
+                bellyFur: "#4A251B",
+                earInner: "#FAF4EA",
+                eyes: "#231915",
+                secondaryEye: "#F59E0B",
+                nose: "#1F1715",
+                collar: "#16A34A"
+            ),
+            markings: PetMarkings(whitePaws: false, whiteTailTip: true, foreheadM: false, eyePatch: .none, blush: true, whiskers: true, whiteScarf: true, backStripes: true),
+            accessories: PetAccessories(collarBell: false, cyberVisorColor: "#34D399", headwear: .none, neckwear: .none)
+        )
+    }
 
-    public static let capybara = PetGenome(
-        petId: "pet_14_capybara",
-        name: "卡皮巴拉",
-        species: .capybara,
-        bodyTemplate: "capybara_chubby",
-        bodyType: .chubby,
-        earStyle: .folded,
-        eyeStyle: .dot,
-        pattern: "zen_cocoa",
-        palette: PetPalette(
-            primaryFur: "#C89D70",
-            secondaryFur: "#8D5F3D",
-            bellyFur: "#EFE0C9",
-            earInner: "#E8B09A",
-            eyes: "#2A1E1A",
-            secondaryEye: "#2A1E1A",
-            nose: "#5A3A28",
-            collar: "#F97316"
-        ),
-        markings: PetMarkings(whitePaws: false, whiteTailTip: false, foreheadM: false, eyePatch: .none, blush: true, whiskers: false, whiteScarf: false, backStripes: false),
-        accessories: PetAccessories(collarBell: false, cyberVisorColor: "#F59E0B", headwear: .none, neckwear: .none)
-    )
+    public static var capybara: PetGenome {
+        PetGenome(
+            petId: "pet_14_capybara",
+            name: L("卡皮巴拉", "Capybara"),
+            species: .capybara,
+            bodyTemplate: "capybara_chubby",
+            bodyType: .chubby,
+            earStyle: .folded,
+            eyeStyle: .dot,
+            pattern: "zen_cocoa",
+            palette: PetPalette(
+                primaryFur: "#C89D70",
+                secondaryFur: "#8D5F3D",
+                bellyFur: "#EFE0C9",
+                earInner: "#E8B09A",
+                eyes: "#2A1E1A",
+                secondaryEye: "#2A1E1A",
+                nose: "#5A3A28",
+                collar: "#F97316"
+            ),
+            markings: PetMarkings(whitePaws: false, whiteTailTip: false, foreheadM: false, eyePatch: .none, blush: true, whiskers: false, whiteScarf: false, backStripes: false),
+            accessories: PetAccessories(collarBell: false, cyberVisorColor: "#F59E0B", headwear: .none, neckwear: .none)
+        )
+    }
 
-    public static let allPresets: [PetGenome] = [
-        .orangeCat,
-        .shibaDog,
-        .cyberBlackCat,
-        .calicoFoldCat,
-        .corgiDog,
-        .goldenDog,
-        .americanShorthairCat,
-        .siameseCat,
-        .tuxedoCat,
-        .britishBlueCat,
-        .borderCollieDog,
-        .samoyedDog,
-        .redPanda,
-        .capybara
-    ]
+    public static var allPresets: [PetGenome] {
+        [
+            .orangeCat,
+            .shibaDog,
+            .cyberBlackCat,
+            .calicoFoldCat,
+            .corgiDog,
+            .goldenDog,
+            .americanShorthairCat,
+            .siameseCat,
+            .tuxedoCat,
+            .britishBlueCat,
+            .borderCollieDog,
+            .samoyedDog,
+            .redPanda,
+            .capybara
+        ]
+    }
 }
 
 // MARK: - PetGenomeStore (Persistent JSON Genome Store)

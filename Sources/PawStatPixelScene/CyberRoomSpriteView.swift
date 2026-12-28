@@ -992,11 +992,11 @@ public struct CyberRoomSpriteView: View {
         let iconSize: CGFloat = isLarge ? 34 : 28
         VStack(alignment: .leading, spacing: isLarge ? 7 : 5) {
             HStack(spacing: 6) {
-                Text("像素勋章墙")
+                Text(L("像素勋章墙", "Pixel Badge Wall"))
                     .font(.system(size: isLarge ? 11 : 10, weight: .bold))
                     .foregroundStyle(Color(red: 0.996, green: 0.94, blue: 0.54))
                 Spacer(minLength: 4)
-                Text("点击更换")
+                Text(L("点击更换", "Click to Edit"))
                     .font(.system(size: isLarge ? 9.5 : 8.5, weight: .semibold))
                     .foregroundStyle(Color(red: 0.96, green: 0.87, blue: 0.72))
                     .padding(.horizontal, 5)
@@ -1009,7 +1009,7 @@ public struct CyberRoomSpriteView: View {
             }
 
             if badges.isEmpty {
-                Text("尚未挂墙 · 点击打开勋章墙挑选")
+                Text(L("尚未挂墙 · 点击打开勋章墙挑选", "No badges pinned · Click to pick"))
                     .font(.system(size: isLarge ? 10.5 : 9.5, weight: .medium))
                     .foregroundStyle(Color(red: 0.88, green: 0.78, blue: 0.80))
                     .lineLimit(1)
@@ -1092,7 +1092,7 @@ public struct CyberRoomSpriteView: View {
                 hoveredTooltipPoint = mapFromCanonical(CGPoint(x: r.x + r.w * 0.5, y: tipY), in: size)
             } else if scene.isPointNearPet(x: Double(canonical.x), y: Double(canonical.y)) {
                 hoveredPropKind = nil
-                hoveredHintText = "点击轻抚宠物 · 按住拖拽可抱上窗台或猫窝"
+                hoveredHintText = L("点击轻抚宠物 · 按住拖拽可抱上窗台或猫窝", "Click to pet · Hold & drag to windowsill or bed")
                 let petPos = scene.petPosition
                 let tipCanonical = CGPoint(x: petPos.x, y: max(12, petPos.y - 34))
                 hoveredTooltipPoint = mapFromCanonical(tipCanonical, in: size)
@@ -1108,16 +1108,16 @@ public struct CyberRoomSpriteView: View {
                     let shelfMidId = roomState.decorItem(for: .shelfMid).id
                     if prop == .vinylPlayer && shelfMidId != "decor_warm_neon_sign" {
                         let musicPlaying = snapshot.media.isPlaying && snapshot.media.kind == .music
-                        let appName = snapshot.media.appName.isEmpty ? "音乐 App" : snapshot.media.appName
-                        let label = shelfMidId == "decor_studio_monitors" ? "监听音箱" : "黑胶唱机"
+                        let appName = snapshot.media.appName.isEmpty ? L("音乐 App", "Music App") : snapshot.media.appName
+                        let label = shelfMidId == "decor_studio_monitors" ? L("监听音箱", "Studio Monitors") : L("黑胶唱机", "Vinyl Player")
                         if musicPlaying {
                             hoveredHintText = roomState.vinylSpinning
-                                ? "\(label) · 联动「\(appName)」播放中，宠物已戴耳机（点击反向暂停音乐）"
-                                : "\(label) · 检测到「\(appName)」（点击开启并给宠物戴耳机）"
+                                ? L("\(label) · 联动「\(appName)」播放中，宠物已戴耳机（点击反向暂停音乐）", "\(label) · Synced with \(appName), headphones on (click to pause)")
+                                : L("\(label) · 检测到「\(appName)」（点击开启并给宠物戴耳机）", "\(label) · Detected \(appName) (click to spin & wear headphones)")
                         } else {
                             hoveredHintText = roomState.vinylSpinning
-                                ? "\(label) · 播放中，宠物已戴耳机（点击暂停）"
-                                : "\(label) · 点击播放 Lo-Fi 并给宠物戴耳机"
+                                ? L("\(label) · 播放中，宠物已戴耳机（点击暂停）", "\(label) · Playing, headphones on (click to pause)")
+                                : L("\(label) · 点击播放 Lo-Fi 并给宠物戴耳机", "\(label) · Click for Lo-Fi & headphones")
                         }
                     } else {
                         hoveredHintText = prop.dynamicHoverHint(roomState: roomState, pinnedBadgeIds: pinnedBadgeIds)
@@ -1169,7 +1169,7 @@ public struct CyberRoomSpriteView: View {
             if !isDraggingPet {
                 isDraggingPet = true
                 hoveredPropKind = nil
-                hoveredHintText = "松手即可放到窗台 / 猫窝 / 书桌 / 地毯"
+                hoveredHintText = L("松手即可放到窗台 / 猫窝 / 书桌 / 地毯", "Drop onto windowsill / bed / desk / rug")
                 hoveredTooltipPoint = CGPoint(x: curLoc.x, y: max(24, curLoc.y - 36))
                 setInteractiveCursor(true)
                 scene.beginPetDrag(at: curPt)

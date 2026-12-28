@@ -25,22 +25,22 @@ public enum FloatingPetAction: String, Codable, CaseIterable, Identifiable, Send
 
     public var displayName: String {
         switch self {
-        case .idle: return "发呆卖萌"
-        case .playingBall: return "玩毛线球"
-        case .strollAndRest: return "漫步趴下"
-        case .listeningMusic: return "戴耳机听歌"
-        case .sippingCoffee: return "喝热咖啡"
-        case .chasingButterfly: return "追小蝴蝶"
-        case .stretchYawn: return "伸大懒腰"
-        case .happySpin: return "开心转圈"
-        case .curledNap: return "蜷缩打盹"
-        case .snackTime: return "啃小零食"
-        case .celebrateFlag: return "举旗庆祝"
-        case .aiCoding: return "专注写码"
-        case .localLLM: return "本地炼丹"
-        case .heavyBuild: return "搬砖构建"
-        case .watchingVideo: return "摸鱼追剧"
-        case .overheatAlert: return "高温降温"
+        case .idle: return L("发呆卖萌", "Daydreaming")
+        case .playingBall: return L("玩毛线球", "Yarn Ball")
+        case .strollAndRest: return L("漫步趴下", "Stroll & Rest")
+        case .listeningMusic: return L("戴耳机听歌", "Vibing to Music")
+        case .sippingCoffee: return L("喝热咖啡", "Coffee Break")
+        case .chasingButterfly: return L("追小蝴蝶", "Chasing Butterfly")
+        case .stretchYawn: return L("伸大懒腰", "Big Stretch")
+        case .happySpin: return L("开心转圈", "Happy Spin")
+        case .curledNap: return L("蜷缩打盹", "Curled Nap")
+        case .snackTime: return L("啃小零食", "Snack Time")
+        case .celebrateFlag: return L("举旗庆祝", "Victory Flag")
+        case .aiCoding: return L("专注写码", "AI Coding")
+        case .localLLM: return L("本地炼丹", "Local LLM")
+        case .heavyBuild: return L("搬砖构建", "Heavy Build")
+        case .watchingVideo: return L("摸鱼追剧", "Video Break")
+        case .overheatAlert: return L("高温降温", "Cooling Down")
         }
     }
 
@@ -48,37 +48,37 @@ public enum FloatingPetAction: String, Codable, CaseIterable, Identifiable, Send
     public func bubbleText(petName: String) -> String {
         switch self {
         case .idle:
-            return "\(petName)乖乖守在桌面陪你～"
+            return L("\(petName)乖乖守在桌面陪你～", "\(petName) is keeping watch on your desktop~")
         case .playingBall:
-            return "接招！毛线球别跑 🧶"
+            return L("接招！毛线球别跑 🧶", "Gotcha! Don't run away, yarn ball 🧶")
         case .strollAndRest:
-            return "\(petName) 在桌面溜达了一圈，找个舒服姿势趴下啦～"
+            return L("\(petName) 在桌面溜达了一圈，找个舒服姿势趴下啦～", "\(petName) took a stroll and curled up cozy~")
         case .listeningMusic:
-            return "戴上耳机一起摇摆 ♪"
+            return L("戴上耳机一起摇摆 ♪", "Headphones on — time to vibe ♪")
         case .sippingCoffee:
-            return "吹吹热气，喝口暖手冲 ☕"
+            return L("吹吹热气，喝口暖手冲 ☕", "Sipping a warm pour-over coffee ☕")
         case .chasingButterfly:
-            return "哇，头顶飞来一只蓝蝴蝶！"
+            return L("哇，头顶飞来一只蓝蝴蝶！", "Whoa, a blue butterfly just flew by!")
         case .stretchYawn:
-            return "呼啊～伸个大懒腰放松一下"
+            return L("呼啊～伸个大懒腰放松一下", "Yaaawn~ Big stretch to unwind")
         case .happySpin:
-            return "\(petName)今天心情超级好！✨"
+            return L("\(petName)今天心情超级好！✨", "\(petName) is in a super happy mood today! ✨")
         case .curledNap:
-            return "蜷成团眯一小会儿 Zzz"
+            return L("蜷成团眯一小会儿 Zzz", "Curled up for a quick catnap Zzz")
         case .snackTime:
-            return "咔嚓咔嚓，补充值班能量！"
+            return L("咔嚓咔嚓，补充值班能量！", "Crunch crunch — refueling for duty!")
         case .celebrateFlag:
-            return "大功告成！\(petName)为你举旗！"
+            return L("大功告成！\(petName)为你举旗！", "Mission complete! \(petName) raises the flag!")
         case .aiCoding:
-            return "小爪飞舞！\(petName)正戴着墨镜陪你写代码 💻"
+            return L("小爪飞舞！\(petName)正戴着墨镜陪你写代码 💻", "Paws flying! \(petName) is coding with you 💻")
         case .localLLM:
-            return "本地炼丹中！\(petName)算力全开眼睛发光 ✨"
+            return L("本地炼丹中！\(petName)算力全开眼睛发光 ✨", "Local LLM crunching! \(petName) is at full power ✨")
         case .heavyBuild:
-            return "戴好安全帽，\(petName)正在全力编译构建！"
+            return L("戴好安全帽，\(petName)正在全力编译构建！", "Hard hat on — \(petName) is building at full speed!")
         case .watchingVideo:
-            return "抱紧爆米花桶，\(petName)陪你摸鱼追剧中 🍿"
+            return L("抱紧爆米花桶，\(petName)陪你摸鱼追剧中 🍿", "Popcorn ready! \(petName) is watching with you 🍿")
         case .overheatAlert:
-            return "呼呼～快贴上冰袋给 Mac 降降温 🧊"
+            return L("呼呼～快贴上冰袋给 Mac 降降温 🧊", "Phew~ Ice pack on to cool the Mac down 🧊")
         }
     }
 }

@@ -25,32 +25,32 @@ public enum MenuBarItemKind: String, CaseIterable, Identifiable, Codable {
 
     public var title: String {
         switch self {
-        case .petIcon: return "像素宠物圆角图标"
-        case .cpuCapsule: return "CPU 竖条胶囊仪"
-        case .gpuCapsule: return "GPU 竖条胶囊仪"
-        case .memCapsule: return "MEM 内存胶囊仪"
-        case .ssdCapsule: return "SSD 磁盘胶囊仪"
-        case .networkDualLine: return "网络双行实时速"
-        case .tempStacked: return "CPU 温度双行"
-        case .loadStacked: return "平均负载双行"
-        case .wattsStacked: return "整机功耗双行"
-        case .batteryStacked: return "电池余时 / 电量"
-        case .worldClock: return "世界时钟 (UTC)"
+        case .petIcon: return L("像素宠物圆角图标", "Pixel Pet Icon")
+        case .cpuCapsule: return L("CPU 竖条胶囊仪", "CPU Vertical Meter")
+        case .gpuCapsule: return L("GPU 竖条胶囊仪", "GPU Vertical Meter")
+        case .memCapsule: return L("MEM 内存胶囊仪", "Memory Vertical Meter")
+        case .ssdCapsule: return L("SSD 磁盘胶囊仪", "SSD Vertical Meter")
+        case .networkDualLine: return L("网络双行实时速", "Network Speed (Up/Down)")
+        case .tempStacked: return L("CPU 温度双行", "CPU Temp")
+        case .loadStacked: return L("平均负载双行", "Load Average")
+        case .wattsStacked: return L("整机功耗双行", "System Power (W)")
+        case .batteryStacked: return L("电池余时 / 电量", "Battery & Time Left")
+        case .worldClock: return L("世界时钟 (UTC)", "World Clock (UTC)")
         }
     }
 
     public var shortTag: String {
         switch self {
-        case .petIcon: return "宠物"
-        case .cpuCapsule: return "CPU条"
-        case .gpuCapsule: return "GPU条"
-        case .memCapsule: return "MEM条"
-        case .ssdCapsule: return "SSD条"
-        case .networkDualLine: return "网速"
-        case .tempStacked: return "温度"
-        case .loadStacked: return "负载"
-        case .wattsStacked: return "功耗"
-        case .batteryStacked: return "电池"
+        case .petIcon: return L("宠物", "Pet")
+        case .cpuCapsule: return L("CPU条", "CPU")
+        case .gpuCapsule: return L("GPU条", "GPU")
+        case .memCapsule: return L("MEM条", "MEM")
+        case .ssdCapsule: return L("SSD条", "SSD")
+        case .networkDualLine: return L("网速", "Net")
+        case .tempStacked: return L("温度", "Temp")
+        case .loadStacked: return L("负载", "Load")
+        case .wattsStacked: return L("功耗", "Power")
+        case .batteryStacked: return L("电池", "Battery")
         case .worldClock: return "UTC"
         }
     }
@@ -75,33 +75,33 @@ public enum PopoverModuleKind: String, CaseIterable, Identifiable, Codable {
 
     public var title: String {
         switch self {
-        case .pixelRoom: return "像素小屋实时预览"
-        case .cpuHistory: return "CPU 历史折线图"
-        case .coreRings: return "全核实时曲线格"
-        case .loadUptime: return "平均负载与开机时间"
-        case .gpuGauges: return "GPU 算力格卡"
-        case .memoryRings: return "统一内存"
-        case .disks: return "磁盘容量与外接盘"
-        case .networkBidirectional: return "网络实时折线图"
-        case .sensorsFans: return "传感器与风扇格卡"
-        case .batteryBluetooth: return "电池与蓝牙外设"
-        case .topProcesses: return "活跃进程与 AI 监控"
+        case .pixelRoom: return L("像素小屋实时预览", "Live Pixel Room")
+        case .cpuHistory: return L("CPU 历史折线图", "CPU History Graph")
+        case .coreRings: return L("全核实时曲线格", "Per-Core Sparklines")
+        case .loadUptime: return L("平均负载与开机时间", "Load Average & Uptime")
+        case .gpuGauges: return L("GPU 算力格卡", "GPU Compute Cards")
+        case .memoryRings: return L("统一内存", "Unified Memory")
+        case .disks: return L("磁盘容量与外接盘", "Disks & External Drives")
+        case .networkBidirectional: return L("网络实时折线图", "Live Network Graph")
+        case .sensorsFans: return L("传感器与风扇格卡", "Sensors & Fans")
+        case .batteryBluetooth: return L("电池与蓝牙外设", "Battery & Bluetooth")
+        case .topProcesses: return L("活跃进程与 AI 监控", "Top Processes & AI Monitor")
         }
     }
 
     public var subtitle: String {
         switch self {
-        case .pixelRoom: return "320×180 暖色 2.5D 交互像素小屋"
-        case .cpuHistory: return "用户/系统双折线趋势 + SoC 温度"
-        case .coreRings: return "14 核逻辑处理器实时折线格阵"
-        case .loadUptime: return "1/5/15 分钟负载 + 持续在线时长"
-        case .gpuGauges: return "GPU / 显存 / 温度 / 功耗格栅卡"
-        case .memoryRings: return "60 格像素内存矩阵 + 压力格条明细"
-        case .disks: return "Macintosh HD 像素格条与外接盘"
-        case .networkBidirectional: return "下行/上行双折线实时网速"
-        case .sensorsFans: return "CPU 温度 / GPU 温度 / 风扇格卡"
-        case .batteryBluetooth: return "像素电量格条、余时与蓝牙外设"
-        case .topProcesses: return "支持 Top 10/15/25、按应用合并与 CPU/内存排序"
+        case .pixelRoom: return L("320×180 暖色 2.5D 交互像素小屋", "320×180 cozy 2.5D interactive pixel room")
+        case .cpuHistory: return L("用户/系统双折线趋势 + SoC 温度", "User/System trend lines + SoC temp")
+        case .coreRings: return L("14 核逻辑处理器实时折线格阵", "Per-core live utilization sparkline grid")
+        case .loadUptime: return L("1/5/15 分钟负载 + 持续在线时长", "1/5/15 min load average + system uptime")
+        case .gpuGauges: return L("GPU / 显存 / 温度 / 功耗格栅卡", "GPU load, VRAM, temp & power tiles")
+        case .memoryRings: return L("60 格像素内存矩阵 + 压力格条明细", "60-cell pixel memory grid + pressure breakdown")
+        case .disks: return L("Macintosh HD 像素格条与外接盘", "Macintosh HD capacity bar & external volumes")
+        case .networkBidirectional: return L("下行/上行双折线实时网速", "Live download/upload dual sparkline")
+        case .sensorsFans: return L("CPU 温度 / GPU 温度 / 风扇格卡", "CPU temp, GPU temp & fan RPM tiles")
+        case .batteryBluetooth: return L("像素电量格条、余时与蓝牙外设", "Pixel charge bar, time remaining & Bluetooth")
+        case .topProcesses: return L("支持 Top 10/15/25、按应用合并与 CPU/内存排序", "Top 10/15/25, app grouping & CPU/RAM sorting")
         }
     }
 
@@ -116,6 +116,14 @@ public enum MenuBarInkMode: String, CaseIterable, Identifiable, Codable, Sendabl
     case dark = "深色文字"
 
     public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .auto: return L("跟随壁纸", "Auto")
+        case .light: return L("浅色文字", "Light")
+        case .dark: return L("深色文字", "Dark")
+        }
+    }
 }
 
 public struct MenuBarDisplayConfig: Equatable {
@@ -383,7 +391,7 @@ public enum MenuBarStripRenderer {
         isDarkBar: Bool,
         liveActivityTag: (text: String, accentHex: UInt32)?
     ) -> String {
-        var fp = isDarkBar ? "D" : "L"
+        var fp = (isDarkBar ? "D" : "L") + "|" + PawL10n.resolved.rawValue
         if let tag = liveActivityTag {
             fp += "|LA:\(tag.text):\(tag.accentHex)"
         }

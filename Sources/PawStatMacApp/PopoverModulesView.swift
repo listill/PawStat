@@ -256,7 +256,7 @@ struct BluetoothPeripheralRowView: View {
                             HStack(spacing: 2) {
                                 Image(systemName: "bolt.fill")
                                     .font(.system(size: 8))
-                                Text("充电中")
+                                Text(L("充电中", "Charging"))
                                     .font(.system(size: 9, weight: .semibold))
                             }
                             .foregroundStyle(theme.accentGreen)
@@ -280,13 +280,13 @@ struct BluetoothPeripheralRowView: View {
             if device.hasSplitEarbudBattery {
                 HStack(spacing: 6) {
                     if let l = device.leftPercent {
-                        splitCell(title: "左耳", symbol: leftBudSymbol, percent: l, charging: device.isCharging)
+                        splitCell(title: L("左耳", "Left"), symbol: leftBudSymbol, percent: l, charging: device.isCharging)
                     }
                     if let r = device.rightPercent {
-                        splitCell(title: "右耳", symbol: rightBudSymbol, percent: r, charging: device.isCharging)
+                        splitCell(title: L("右耳", "Right"), symbol: rightBudSymbol, percent: r, charging: device.isCharging)
                     }
                     if let c = device.casePercent {
-                        splitCell(title: "充电盒", symbol: caseSymbol, percent: c, charging: false)
+                        splitCell(title: L("充电盒", "Case"), symbol: caseSymbol, percent: c, charging: false)
                     }
                 }
             } else {
@@ -546,7 +546,7 @@ struct DualTelemetryLineChart: View {
     private func formatTimestamp(at index: Int) -> String {
         guard index >= 0 && index < timestamps.count else {
             let offset = max(0, primary.count - 1 - index)
-            return offset == 0 ? "当前" : "-\(offset)点"
+            return offset == 0 ? L("当前", "Now") : L("-\(offset)点", "-\(offset)")
         }
         let date = Date(timeIntervalSince1970: TimeInterval(timestamps[index]))
         switch range {
@@ -771,12 +771,21 @@ struct DualTelemetryLineChart: View {
 // MARK: - Multi-Category Sensor Helpers & Interactive 4-Point Fan Temperature Curve Editor
 
 enum SensorCategoryFilter: String, CaseIterable, Identifiable {
-    case all = "全部"
-    case temp = "温度"
-    case power = "功耗"
-    case electrical = "电压电流"
+    case all = "all"
+    case temp = "temp"
+    case power = "power"
+    case electrical = "electrical"
 
     var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: return L("全部", "All")
+        case .temp: return L("温度", "Temp")
+        case .power: return L("功耗", "Power")
+        case .electrical: return L("电压电流", "V / A")
+        }
+    }
 
     func matches(_ sensor: SensorReading) -> Bool {
         switch self {
@@ -1071,6 +1080,7 @@ struct PopoverModuleCardView: View {
     @State private var pendingTerminateProcess: ProcessDisplayRow? = nil
 
     var body: some View {
+        let _ = controller.appLanguage
         let snap = controller.snapshot
         Group {
             switch module {
@@ -1175,7 +1185,7 @@ struct PopoverModuleCardView: View {
     private func cpuHistoryCard(_ snap: PawStatSnapshot) -> some View {
         cardShell {
             HStack {
-                Text("CPU 趋势")
+                Text(L("CPU 趋势", "CPU Trend"))
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(theme.textMuted)
                 Spacer()
@@ -1193,23 +1203,26 @@ struct PopoverModuleCardView: View {
                 secondaryColor: theme.accentAmber,
                 theme: theme,
                 height: 44,
-                primaryLabel: "总",
-                secondaryLabel: "系统",
+                primaryLabel: L("总", "Tot"),
+                secondaryLabel: L("系统", "Sys"),
                 unit: "%"
             )
 
             HStack {
-                legendSquare("用户", color: theme.accentBlue)
+                legendSquare(L("用户", "User"), color: theme.accentBlue)
                 Text(String(format: "%.0f%%", snap.cpu.userPercent))
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(theme.textPrimary)
                 Spacer()
-                legendSquare("系统", color: theme.accentAmber)
+                legendSquare(L("系统", "System"), color: theme.accentAmber)
                 Text(String(format: "%.0f%%", snap.cpu.systemPercent))
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(theme.textPrimary)
                 Spacer()
-                Text(String(format: "空闲 %.0f%%", snap.cpu.idlePercent))
+                Text(L(
+                    String(format: "空闲 %.0f%%", snap.cpu.idlePercent),
+                    String(format: "Idle %.0f%%", snap.cpu.idlePercent)
+                ))
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(theme.textMuted)
             }
@@ -1224,7 +1237,7 @@ struct PopoverModuleCardView: View {
 
         return cardShell {
             HStack {
-                Text("全核实时曲线格 (\(cores.count)C)")
+                Text(L("全核实时曲线格 (\(cores.count)C)", "Per-Core Graphs (\(cores.count)C)"))
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(theme.textMuted)
                 Spacer()
@@ -1250,9 +1263,9 @@ struct PopoverModuleCardView: View {
             }
 
             HStack {
-                legendSquare("能效核 E-Core", color: theme.accentGreen)
+                legendSquare(L("能效核 E-Core", "E-Core"), color: theme.accentGreen)
                 Spacer()
-                legendSquare("性能核 P-Core", color: theme.accentBlue)
+                legendSquare(L("性能核 P-Core", "P-Core"), color: theme.accentBlue)
             }
         }
     }
@@ -1261,7 +1274,7 @@ struct PopoverModuleCardView: View {
     private func loadUptimeCard(_ snap: PawStatSnapshot) -> some View {
         cardShell {
             HStack {
-                Text("平均负载量")
+                Text(L("平均负载量", "Load Average"))
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(theme.textMuted)
                 Spacer()
@@ -1271,7 +1284,7 @@ struct PopoverModuleCardView: View {
             }
             Divider().opacity(0.35)
             HStack {
-                Text("持续在线时间")
+                Text(L("持续在线时间", "Uptime"))
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(theme.textMuted)
                 Spacer()
@@ -1290,20 +1303,20 @@ struct PopoverModuleCardView: View {
 
         return cardShell {
             HStack {
-                Text("GPU 算力格卡")
+                Text(L("GPU 算力格卡", "GPU Compute"))
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(theme.textMuted)
                 Spacer()
-                Text(ByteFormatter.formatBytes(snap.gpu.inUseMemoryBytes) + " 显存")
+                Text(L("\(ByteFormatter.formatBytes(snap.gpu.inUseMemoryBytes)) 显存", "\(ByteFormatter.formatBytes(snap.gpu.inUseMemoryBytes)) VRAM"))
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(theme.textSecondary)
             }
 
             HStack(spacing: 6) {
                 pixelMetricTile(label: "GPU", value: String(format: "%.0f%%", snap.gpu.utilizationPercent), progress: snap.gpu.utilizationPercent / 100.0, color: theme.accentBlue)
-                pixelMetricTile(label: "显存", value: String(format: "%.0f%%", vramPct), progress: vramPct / 100.0, color: theme.accentComp)
-                pixelMetricTile(label: "温度", value: String(format: "%.0f°", gpuTemp), progress: min(1, gpuTemp / 100.0), color: gpuTemp >= 80 ? theme.accentRed : theme.accentAmber)
-                pixelMetricTile(label: "功耗", value: String(format: "%.1fW", snap.power.gpuWatts), progress: min(1, snap.power.gpuWatts / 25.0), color: theme.accentGreen)
+                pixelMetricTile(label: L("显存", "VRAM"), value: String(format: "%.0f%%", vramPct), progress: vramPct / 100.0, color: theme.accentComp)
+                pixelMetricTile(label: L("温度", "Temp"), value: String(format: "%.0f°", gpuTemp), progress: min(1, gpuTemp / 100.0), color: gpuTemp >= 80 ? theme.accentRed : theme.accentAmber)
+                pixelMetricTile(label: L("功耗", "Power"), value: String(format: "%.1fW", snap.power.gpuWatts), progress: min(1, snap.power.gpuWatts / 25.0), color: theme.accentGreen)
             }
         }
     }
@@ -1326,7 +1339,7 @@ struct PopoverModuleCardView: View {
 
         return cardShell {
             HStack(alignment: .firstTextBaseline) {
-                Text("统一内存 (\(totalGB) GB)")
+                Text(L("统一内存 (\(totalGB) GB)", "Unified Memory (\(totalGB) GB)"))
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(theme.textMuted)
                 Spacer()
@@ -1350,7 +1363,7 @@ struct PopoverModuleCardView: View {
 
             // Pressure 12-cell LED bar
             HStack(spacing: 8) {
-                Text("内存压力")
+                Text(L("内存压力", "Pressure"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(theme.textSecondary)
                 PixelSegmentBar(
@@ -1370,12 +1383,12 @@ struct PopoverModuleCardView: View {
             // Compact 2×2 breakdown
             HStack(spacing: 12) {
                 VStack(spacing: 4) {
-                    memBreakdownRow("活跃", ByteFormatter.formatBytes(snap.memory.activeBytes), color: theme.accentBlue)
-                    memBreakdownRow("压缩", ByteFormatter.formatBytes(snap.memory.compressedBytes), color: theme.accentComp)
+                    memBreakdownRow(L("活跃", "Active"), ByteFormatter.formatBytes(snap.memory.activeBytes), color: theme.accentBlue)
+                    memBreakdownRow(L("压缩", "Compressed"), ByteFormatter.formatBytes(snap.memory.compressedBytes), color: theme.accentComp)
                 }
                 VStack(spacing: 4) {
-                    memBreakdownRow("联动", ByteFormatter.formatBytes(snap.memory.wiredBytes), color: theme.accentAmber)
-                    memBreakdownRow("可用", ByteFormatter.formatBytes(freeBytes), color: theme.controlBg)
+                    memBreakdownRow(L("联动", "Wired"), ByteFormatter.formatBytes(snap.memory.wiredBytes), color: theme.accentAmber)
+                    memBreakdownRow(L("可用", "Free"), ByteFormatter.formatBytes(freeBytes), color: theme.controlBg)
                 }
             }
         }
@@ -1393,12 +1406,12 @@ struct PopoverModuleCardView: View {
                 let pct = vol.totalBytes > 0 ? Int(round(Double(used) / Double(vol.totalBytes) * 100.0)) : 0
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
-                        Text(vol.name + (vol.isExternal ? " (外接)" : ""))
+                        Text(vol.name + (vol.isExternal ? L(" (外接)", " (Ext)") : ""))
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(theme.textPrimary)
                             .lineLimit(1)
                         Spacer()
-                        Text("\(ByteFormatter.formatBytes(vol.freeBytes)) 可用 · \(pct)%")
+                        Text(L("\(ByteFormatter.formatBytes(vol.freeBytes)) 可用 · \(pct)%", "\(ByteFormatter.formatBytes(vol.freeBytes)) free · \(pct)%"))
                             .font(.system(size: 10.5, design: .monospaced))
                             .foregroundStyle(theme.textSecondary)
                     }
@@ -1421,7 +1434,7 @@ struct PopoverModuleCardView: View {
 
         return cardShell {
             HStack {
-                Text("网络实时折线 · \(snap.network.activeInterface)")
+                Text(L("网络实时折线 · \(snap.network.activeInterface)", "Network · \(snap.network.activeInterface)"))
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(theme.textMuted)
                 Spacer()
@@ -1465,25 +1478,28 @@ struct PopoverModuleCardView: View {
 
         return cardShell {
             HStack {
-                Text("传感器与散热\(fanModeTag)")
+                Text(L("传感器与散热\(fanModeTag)", "Thermals & Fans\(fanModeTag)"))
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(theme.textMuted)
                 Spacer()
-                Text(String(format: "%.1fW · 今日 %@", snap.power.totalWatts, controller.todayCostFormatted))
+                Text(L(
+                    String(format: "%.1fW · 今日 %@", snap.power.totalWatts, controller.todayCostFormatted),
+                    String(format: "%.1fW · Today %@", snap.power.totalWatts, controller.todayCostFormatted)
+                ))
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(theme.accentAmber)
             }
 
             HStack(spacing: 8) {
                 pixelSensorTile(
-                    label: "CPU 温度",
+                    label: L("CPU 温度", "CPU Temp"),
                     value: String(format: "%.0f°C", cpuTemp),
                     sub: String(format: "%.1fW", snap.power.cpuWatts),
                     progress: min(1, cpuTemp / 100.0),
                     color: cpuTemp >= 80 ? theme.accentRed : theme.accentBlue
                 )
                 pixelSensorTile(
-                    label: "GPU 温度",
+                    label: L("GPU 温度", "GPU Temp"),
                     value: String(format: "%.0f°C", gpuTemp),
                     sub: String(format: "%.1fW", snap.power.gpuWatts),
                     progress: min(1, gpuTemp / 100.0),
@@ -1492,7 +1508,7 @@ struct PopoverModuleCardView: View {
                 if fans.count >= 2 {
                     let avgPct = (fans[0].speedPercent + fans[1].speedPercent) / 2.0
                     pixelSensorTile(
-                        label: "左/右风扇",
+                        label: L("左/右风扇", "L/R Fans"),
                         value: "\(fans[0].currentRpm)",
                         sub: "R \(fans[1].currentRpm) RPM",
                         progress: min(1, max(0.04, avgPct / 100.0)),
@@ -1503,16 +1519,16 @@ struct PopoverModuleCardView: View {
                     pixelSensorTile(
                         label: fan.name,
                         value: "\(fan.currentRpm)",
-                        sub: fan.targetRpm.map { "目标 \($0)" } ?? "RPM (\(pct)%)",
+                        sub: fan.targetRpm.map { L("目标 \($0)", "Target \($0)") } ?? "RPM (\(pct)%)",
                         progress: min(1, max(0.04, fan.speedPercent / 100.0)),
                         color: theme.accentGreen
                     )
                 } else {
                     let fanPct = min(100, max(0, Int(round(Double(snap.thermal.fanRpm) / 5000.0 * 100.0))))
                     pixelSensorTile(
-                        label: "散热状态",
-                        value: snap.thermal.fanRpm > 0 ? "\(snap.thermal.fanRpm)" : "静音",
-                        sub: snap.thermal.fanRpm > 0 ? "RPM (\(fanPct)%)" : "被动散热",
+                        label: L("散热状态", "Cooling"),
+                        value: snap.thermal.fanRpm > 0 ? "\(snap.thermal.fanRpm)" : L("静音", "Silent"),
+                        sub: snap.thermal.fanRpm > 0 ? "RPM (\(fanPct)%)" : L("被动散热", "Passive"),
                         progress: snap.thermal.fanRpm > 0 ? Double(fanPct) / 100.0 : 0.12,
                         color: theme.accentGreen
                     )
@@ -1526,17 +1542,20 @@ struct PopoverModuleCardView: View {
         cardShell {
             if let bat = snap.battery {
                 HStack {
-                    Text("电池电量")
+                    Text(L("电池电量", "Battery"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(theme.textMuted)
                     Spacer()
                     if let mins = bat.timeRemainingMinutes {
-                        let status = bat.isCharging ? "还需 \(mins / 60):\(String(format: "%02d", mins % 60)) 充满" : "剩余 \(mins / 60):\(String(format: "%02d", mins % 60))"
+                        let timeStr = "\(mins / 60):\(String(format: "%02d", mins % 60))"
+                        let status = bat.isCharging
+                            ? L("还需 \(timeStr) 充满", "\(timeStr) to full")
+                            : L("剩余 \(timeStr)", "\(timeStr) left")
                         Text("\(bat.chargePercent)% · \(status)")
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(theme.textPrimary)
                     } else {
-                        Text("\(bat.chargePercent)% · \(bat.isPluggedIn ? "AC 供电" : String(format: "%.1fW", bat.wattage))")
+                        Text("\(bat.chargePercent)% · \(bat.isPluggedIn ? L("AC 供电", "AC Power") : String(format: "%.1fW", bat.wattage))")
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(theme.textPrimary)
                     }
@@ -1552,11 +1571,14 @@ struct PopoverModuleCardView: View {
                 )
             } else {
                 HStack {
-                    Text("电源供电")
+                    Text(L("电源供电", "Power"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(theme.textMuted)
                     Spacer()
-                    Text(String(format: "AC 常亮 · %.1fW · 今日 %@", snap.power.totalWatts, controller.todayCostFormatted))
+                    Text(L(
+                        String(format: "AC 常亮 · %.1fW · 今日 %@", snap.power.totalWatts, controller.todayCostFormatted),
+                        String(format: "AC Power · %.1fW · Today %@", snap.power.totalWatts, controller.todayCostFormatted)
+                    ))
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(theme.textPrimary)
                 }
@@ -1580,7 +1602,7 @@ struct PopoverModuleCardView: View {
 
         return cardShell {
             HStack(spacing: 6) {
-                Text("活跃进程与 AI 监控")
+                Text(L("活跃进程与 AI 监控", "Top Processes & AI"))
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(theme.textMuted)
                 Spacer()
@@ -1643,7 +1665,7 @@ struct PopoverModuleCardView: View {
                     Button {
                         controller.groupProcessesByApp.toggle()
                     } label: {
-                        Text(controller.groupProcessesByApp ? "已合并" : "合并")
+                        Text(controller.groupProcessesByApp ? L("已合并", "Grouped") : L("合并", "Group"))
                             .font(.system(size: 9.5, weight: controller.groupProcessesByApp ? .semibold : .medium))
                             .foregroundStyle(controller.groupProcessesByApp ? theme.accentBlue : theme.textMuted)
                             .padding(.horizontal, 6.5)
@@ -1699,7 +1721,7 @@ struct PopoverModuleCardView: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
-                                .help("拷贝 PID \(proc.pid)")
+                                .help(L("拷贝 PID \(proc.pid)", "Copy PID \(proc.pid)"))
 
                                 Button {
                                     controller.revealProcessInFinder(pid: proc.pid)
@@ -1712,7 +1734,7 @@ struct PopoverModuleCardView: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
-                                .help("在访达中定位")
+                                .help(L("在访达中定位", "Reveal in Finder"))
 
                                 Button {
                                     pendingTerminateProcess = proc
@@ -1725,7 +1747,7 @@ struct PopoverModuleCardView: View {
                                         .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
-                                .help("温和退出 \(proc.label)")
+                                .help(L("温和退出 \(proc.label)", "Quit \(proc.label)"))
                             }
                         }
                     }
@@ -1736,22 +1758,25 @@ struct PopoverModuleCardView: View {
                 }
             }
             .alert(
-                "确认温和退出进程？",
+                L("确认温和退出进程？", "Quit Process?"),
                 isPresented: Binding(
                     get: { pendingTerminateProcess != nil },
                     set: { if !$0 { pendingTerminateProcess = nil } }
                 ),
                 presenting: pendingTerminateProcess
             ) { target in
-                Button("取消", role: .cancel) {
+                Button(L("取消", "Cancel"), role: .cancel) {
                     pendingTerminateProcess = nil
                 }
-                Button("温和退出", role: .destructive) {
+                Button(L("温和退出", "Quit"), role: .destructive) {
                     _ = controller.terminateUserProcess(pid: target.pid, name: target.label)
                     pendingTerminateProcess = nil
                 }
             } message: { target in
-                Text("将向「\(target.label)」(PID \(target.pid)) 发送温和退出请求（SIGTERM）。")
+                Text(L(
+                    "将向「\(target.label)」(PID \(target.pid)) 发送温和退出请求（SIGTERM）。",
+                    "Send a gentle quit signal (SIGTERM) to \"\(target.label)\" (PID \(target.pid))."
+                ))
             }
         }
     }
@@ -2034,6 +2059,7 @@ private struct ActiveHoverDetailShellView: View {
     }
 
     var body: some View {
+        let _ = controller.appLanguage
         HoverDetailInspectorView(
             module: module,
             controller: controller,
@@ -2081,6 +2107,7 @@ struct HoverDetailInspectorView: View {
     }
 
     var body: some View {
+        let _ = controller.appLanguage
         let snap = controller.snapshot
 
         VStack(alignment: .leading, spacing: 10) {
@@ -2213,7 +2240,7 @@ struct HoverDetailInspectorView: View {
     ) -> some View {
         let range = controller.selectedHistoryRange
         let timestamps = controller.historyTimestamps(for: range)
-        return detailBox("\(title) · 过去 \(range.displayLabel)") {
+        return detailBox(L("\(title) · 过去 \(range.displayLabel)", "\(title) · Last \(range.displayLabel)")) {
             DualTelemetryLineChart(
                 primary: primary,
                 secondary: secondary,
@@ -2239,12 +2266,12 @@ struct HoverDetailInspectorView: View {
                     .minimumScaleFactor(0.82)
                 Spacer(minLength: 4)
                 if range != .oneMinute && bucketCount < 6 {
-                    Text("记录中(\(bucketCount)桶)")
+                    Text(L("记录中(\(bucketCount)桶)", "Logging(\(bucketCount))"))
                         .font(.system(size: 9.5, design: .monospaced))
                         .foregroundStyle(theme.textMuted)
                         .lineLimit(1)
                 } else {
-                    Text("\(bucketCount)点")
+                    Text(L("\(bucketCount)点", "\(bucketCount) pts"))
                         .font(.system(size: 9.5, design: .monospaced))
                         .foregroundStyle(theme.textMuted)
                         .lineLimit(1)
@@ -2261,32 +2288,35 @@ struct HoverDetailInspectorView: View {
         let stats = controller.historySummary(for: range, metric: \.cpuPercent)
 
         historyTrendBox(
-            title: "CPU 历史趋势",
+            title: L("CPU 历史趋势", "CPU History"),
             primary: cpuSeries.isEmpty ? [snap.cpu.totalPercent] : cpuSeries,
             secondary: sysSeries.isEmpty ? [snap.cpu.systemPercent] : sysSeries,
             maxVal: 100,
             primaryColor: theme.accentBlue,
             secondaryColor: theme.accentAmber,
-            primaryLabel: "总",
-            secondaryLabel: "系统",
+            primaryLabel: L("总", "Tot"),
+            secondaryLabel: L("系统", "Sys"),
             unit: "%",
-            statsLine: String(format: "均值 %.1f%% · 峰值 %.1f%%", stats.avg, stats.max),
+            statsLine: L(
+                String(format: "均值 %.1f%% · 峰值 %.1f%%", stats.avg, stats.max),
+                String(format: "Avg %.1f%% · Peak %.1f%%", stats.avg, stats.max)
+            ),
             bucketCount: stats.count
         )
 
         let hoverLimit = min(15, controller.processDisplayLimit)
         let cpuRows = controller.displayedProcesses(sortBy: .cpu, limit: hoverLimit)
         hoverProcessListBox(
-            title: "CPU Top \(hoverLimit) 进程",
+            title: L("CPU Top \(hoverLimit) 进程", "Top \(hoverLimit) CPU Processes"),
             rows: cpuRows,
             activeLimit: hoverLimit,
             highlightCPU: true
         )
         PopoverModuleCardView(module: .gpuGauges, controller: controller, theme: theme, isCompactPreview: false)
-        detailBox("负载与核心分布") {
-            detailRow("用户 / 系统 / 空闲", String(format: "%.0f%% / %.0f%% / %.0f%%", snap.cpu.userPercent, snap.cpu.systemPercent, snap.cpu.idlePercent))
-            detailRow("1 / 5 / 15m 负载", String(format: "%.2f · %.2f · %.2f", snap.cpu.loadAverage1m, snap.cpu.loadAverage5m, snap.cpu.loadAverage15m))
-            detailRow("持续在线时间", ByteFormatter.formatUptime(snap.uptimeSeconds))
+        detailBox(L("负载与核心分布", "Load & Distribution")) {
+            detailRow(L("用户 / 系统 / 空闲", "User / Sys / Idle"), String(format: "%.0f%% / %.0f%% / %.0f%%", snap.cpu.userPercent, snap.cpu.systemPercent, snap.cpu.idlePercent))
+            detailRow(L("1 / 5 / 15m 负载", "Load Avg (1/5/15m)"), String(format: "%.2f · %.2f · %.2f", snap.cpu.loadAverage1m, snap.cpu.loadAverage5m, snap.cpu.loadAverage15m))
+            detailRow(L("持续在线时间", "Uptime"), ByteFormatter.formatUptime(snap.uptimeSeconds))
         }
     }
 
@@ -2297,21 +2327,24 @@ struct HoverDetailInspectorView: View {
         let stats = controller.historySummary(for: range, metric: \.gpuPercent)
 
         historyTrendBox(
-            title: "GPU 算力趋势",
+            title: L("GPU 算力趋势", "GPU Compute History"),
             primary: gpuSeries.isEmpty ? [snap.gpu.utilizationPercent] : gpuSeries,
             maxVal: 100,
             primaryColor: theme.accentGreen,
             primaryLabel: "GPU",
             unit: "%",
-            statsLine: String(format: "均值 %.1f%% · 峰值 %.1f%%", stats.avg, stats.max),
+            statsLine: L(
+                String(format: "均值 %.1f%% · 峰值 %.1f%%", stats.avg, stats.max),
+                String(format: "Avg %.1f%% · Peak %.1f%%", stats.avg, stats.max)
+            ),
             bucketCount: stats.count
         )
 
         PopoverModuleCardView(module: .gpuGauges, controller: controller, theme: theme, isCompactPreview: false)
-        detailBox("GPU 算力与 AI 任务") {
-            detailRow("实时 GPU 占用", String(format: "%.1f%%", snap.gpu.utilizationPercent))
-            detailRow("显存占用", ByteFormatter.formatBytes(snap.gpu.inUseMemoryBytes))
-            detailRow("GPU / ANE 功耗", String(format: "%.1fW / %.1fW", snap.power.gpuWatts, snap.power.aneWatts))
+        detailBox(L("GPU 算力与 AI 任务", "GPU & AI Workloads")) {
+            detailRow(L("实时 GPU 占用", "GPU Utilization"), String(format: "%.1f%%", snap.gpu.utilizationPercent))
+            detailRow(L("显存占用", "VRAM In Use"), ByteFormatter.formatBytes(snap.gpu.inUseMemoryBytes))
+            detailRow(L("GPU / ANE 功耗", "GPU / ANE Power"), String(format: "%.1fW / %.1fW", snap.power.gpuWatts, snap.power.aneWatts))
             ForEach(snap.activeAIApps.prefix(4)) { app in
                 detailRow(app.displayName, ByteFormatter.formatBytes(app.memoryBytes), valueColor: theme.accentGreen)
             }
@@ -2328,44 +2361,54 @@ struct HoverDetailInspectorView: View {
             : 0
 
         historyTrendBox(
-            title: "统一内存趋势",
+            title: L("统一内存趋势", "Unified Memory History"),
             primary: memSeries.isEmpty ? [currentMemPct] : memSeries,
             maxVal: 100,
             primaryColor: theme.accentBlue,
-            primaryLabel: "内存",
+            primaryLabel: L("内存", "Mem"),
             unit: "%",
-            statsLine: String(format: "均值 %.1f%% · 峰值 %.1f%%", stats.avg, stats.max),
+            statsLine: L(
+                String(format: "均值 %.1f%% · 峰值 %.1f%%", stats.avg, stats.max),
+                String(format: "Avg %.1f%% · Peak %.1f%%", stats.avg, stats.max)
+            ),
             bucketCount: stats.count
         )
 
         let hoverLimit = min(15, controller.processDisplayLimit)
         let memRows = controller.displayedProcesses(sortBy: .memory, limit: hoverLimit)
         hoverProcessListBox(
-            title: "内存 Top \(hoverLimit) 进程",
+            title: L("内存 Top \(hoverLimit) 进程", "Top \(hoverLimit) Memory Processes"),
             rows: memRows,
             activeLimit: hoverLimit,
             highlightCPU: false
         )
-        detailBox("分页活动 (VM Page I/O)") {
-            detailRow("读取分页 (Page-in)", "\(snap.memory.pageIns)")
-            detailRow("写入分页 (Page-out)", "\(snap.memory.pageOuts)")
+        detailBox(L("分页活动 (VM Page I/O)", "VM Page I/O")) {
+            detailRow(L("读取分页 (Page-in)", "Page-in"), "\(snap.memory.pageIns)")
+            detailRow(L("写入分页 (Page-out)", "Page-out"), "\(snap.memory.pageOuts)")
         }
-        detailBox("已使用的交换区 (Swap)") {
+        detailBox(L("已使用的交换区 (Swap)", "Swap Usage")) {
             let swapGB = Double(snap.memory.swapUsedBytes) / 1_073_741_824.0
             let swapCap = max(2.0, ceil(swapGB + 1.0))
-            detailRow("当前 Swap", String(format: "%.1f GB / %.0f GB", swapGB, swapCap), valueColor: theme.accentBlue)
+            detailRow(L("当前 Swap", "Swap Used"), String(format: "%.1f GB / %.0f GB", swapGB, swapCap), valueColor: theme.accentBlue)
             PixelSegmentBar(progress: min(1, swapGB / swapCap), segments: 16, activeColor: theme.accentBlue, trackColor: theme.controlBg, height: 6, spacing: 2)
         }
     }
 
     @ViewBuilder
     private func disksDrilldown(_ snap: PawStatSnapshot) -> some View {
-        detailBox("全部分区与读写速率") {
+        detailBox(L("全部分区与读写速率", "Volumes & Disk I/O")) {
             let vols = snap.volumes
             ForEach(Array(vols.enumerated()), id: \.element.id) { idx, vol in
                 VStack(alignment: .leading, spacing: 4) {
-                    detailRow(vol.name + (vol.isExternal ? " (外接)" : ""), "余 \(ByteFormatter.formatBytes(vol.freeBytes))")
-                    detailRow("总容量 · 读写", "\(ByteFormatter.formatBytes(vol.totalBytes)) · R \(ByteFormatter.formatSpeed(vol.readBytesPerSec)) / W \(ByteFormatter.formatSpeed(vol.writeBytesPerSec))", valueColor: theme.textSecondary)
+                    detailRow(
+                        vol.name + (vol.isExternal ? L(" (外接)", " (Ext)") : ""),
+                        L("余 \(ByteFormatter.formatBytes(vol.freeBytes))", "\(ByteFormatter.formatBytes(vol.freeBytes)) free")
+                    )
+                    detailRow(
+                        L("总容量 · 读写", "Total · R/W"),
+                        "\(ByteFormatter.formatBytes(vol.totalBytes)) · R \(ByteFormatter.formatSpeed(vol.readBytesPerSec)) / W \(ByteFormatter.formatSpeed(vol.writeBytesPerSec))",
+                        valueColor: theme.textSecondary
+                    )
                 }
                 if idx < vols.count - 1 {
                     Divider().opacity(0.3)
@@ -2386,7 +2429,7 @@ struct HoverDetailInspectorView: View {
         let maxRxStr = ByteFormatter.formatSpeed(UInt64(max(0, rxStats.max * 1024.0)))
 
         historyTrendBox(
-            title: "网络吞吐趋势 (↓/↑)",
+            title: L("网络吞吐趋势 (↓/↑)", "Network Throughput (↓/↑)"),
             primary: rxSeries.isEmpty ? [Double(snap.network.rxBytesPerSec) / 1024.0] : rxSeries,
             secondary: txSeries.isEmpty ? [Double(snap.network.txBytesPerSec) / 1024.0] : txSeries,
             maxVal: peakKBps,
@@ -2395,20 +2438,20 @@ struct HoverDetailInspectorView: View {
             primaryLabel: "↓",
             secondaryLabel: "↑",
             formatAsSpeedKBps: true,
-            statsLine: "↓均值 \(avgRxStr) · 峰值 \(maxRxStr)",
+            statsLine: L("↓均值 \(avgRxStr) · 峰值 \(maxRxStr)", "↓Avg \(avgRxStr) · Peak \(maxRxStr)"),
             bucketCount: rxStats.count
         )
 
-        detailBox("网络接口与地址") {
-            detailRow("活跃网卡", snap.network.activeInterface, valueColor: theme.accentBlue)
+        detailBox(L("网络接口与地址", "Interfaces & Addresses")) {
+            detailRow(L("活跃网卡", "Active Interface"), snap.network.activeInterface, valueColor: theme.accentBlue)
             detailRow("LAN IP", snap.network.lanIp)
             if let ts = snap.network.tailscaleIp {
                 detailRow("Tailscale IP", ts, valueColor: theme.accentGreen)
             }
         }
-        detailBox("会话累计流量") {
-            detailRow("累计下载 (Rx)", ByteFormatter.formatBytes(snap.network.totalRxBytes), valueColor: theme.accentBlue)
-            detailRow("累计上传 (Tx)", ByteFormatter.formatBytes(snap.network.totalTxBytes), valueColor: theme.accentGreen)
+        detailBox(L("会话累计流量", "Session Traffic")) {
+            detailRow(L("累计下载 (Rx)", "Total Download (Rx)"), ByteFormatter.formatBytes(snap.network.totalRxBytes), valueColor: theme.accentBlue)
+            detailRow(L("累计上传 (Tx)", "Total Upload (Tx)"), ByteFormatter.formatBytes(snap.network.totalTxBytes), valueColor: theme.accentGreen)
         }
     }
 
@@ -2422,22 +2465,25 @@ struct HoverDetailInspectorView: View {
         let filteredSensors = snap.sensors.filter { sensorFilter.matches($0) }
 
         historyTrendBox(
-            title: "温控与功耗趋势",
+            title: L("温控与功耗趋势", "Thermals & Power History"),
             primary: tempSeries.isEmpty ? [snap.thermal.socCelsius] : tempSeries,
             secondary: wattSeries.isEmpty ? [snap.power.totalWatts] : wattSeries,
             maxVal: max(100.0, max(tempStats.max, wattStats.max) * 1.1),
             primaryColor: theme.accentAmber,
             secondaryColor: theme.accentBlue,
-            primaryLabel: "温",
-            secondaryLabel: "功",
+            primaryLabel: L("温", "Temp"),
+            secondaryLabel: L("功", "Pwr"),
             unit: "°C",
             secondaryUnit: "W",
-            statsLine: String(format: "均 %.0f°C/%.1fW · 峰 %.0f°C/%.1fW", tempStats.avg, wattStats.avg, tempStats.max, wattStats.max),
+            statsLine: L(
+                String(format: "均 %.0f°C/%.1fW · 峰 %.0f°C/%.1fW", tempStats.avg, wattStats.avg, tempStats.max, wattStats.max),
+                String(format: "Avg %.0f°C/%.1fW · Peak %.0f°C/%.1fW", tempStats.avg, wattStats.avg, tempStats.max, wattStats.max)
+            ),
             bucketCount: tempStats.count
         )
 
         // Multi-Fan + Quick Mode Switcher + Mini Curve Preview
-        detailBox("风扇控制与温控曲线") {
+        detailBox(L("风扇控制与温控曲线", "Fan Control & Curve")) {
             HStack(spacing: 4) {
                 ForEach(FanControlMode.allCases) { mode in
                     let active = controller.fanControlState.mode == mode
@@ -2459,7 +2505,7 @@ struct HoverDetailInspectorView: View {
             }
 
             if snap.fans.isEmpty {
-                detailRow("风扇阵列", "无内置风扇（被动散热）", valueColor: theme.textMuted)
+                detailRow(L("风扇阵列", "Fans"), L("无内置风扇（被动散热）", "Fanless (Passive)"), valueColor: theme.textMuted)
             } else {
                 ForEach(snap.fans) { fan in
                     VStack(alignment: .leading, spacing: 3) {
@@ -2495,7 +2541,7 @@ struct HoverDetailInspectorView: View {
             case .manual:
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("手动定速目标")
+                        Text(L("手动定速目标", "Manual Target"))
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(theme.textSecondary)
                         Spacer()
@@ -2616,7 +2662,7 @@ struct HoverDetailInspectorView: View {
                             controller.updateFanCurvePoint(id: id, tempCelsius: temp, speedPercent: pct)
                         }
                     )
-                    Text("直接拖动曲线节点可切入自定义温控曲线")
+                    Text(L("直接拖动曲线节点可切入自定义温控曲线", "Drag any curve handle to switch to Custom Curve"))
                         .font(.system(size: 9))
                         .foregroundStyle(theme.textMuted)
                 }
@@ -2632,18 +2678,21 @@ struct HoverDetailInspectorView: View {
                         .foregroundStyle(theme.textMuted)
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(String(format: "目标 %.0f%%", controller.activeFanTargetPercent))
+                    Text(L(
+                        String(format: "目标 %.0f%%", controller.activeFanTargetPercent),
+                        String(format: "Target %.0f%%", controller.activeFanTargetPercent)
+                    ))
                         .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(theme.accentBlue)
                 }
             } else {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("安装风扇控制 Helper 以生效")
+                        Text(L("安装风扇控制 Helper 以生效", "Install Fan Helper to Apply"))
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(theme.textPrimary)
                             .lineLimit(1)
-                        Text(controller.fanHelperNotice ?? "可选组件 · 仅用于写入 SMC 调节转速")
+                        Text(controller.fanHelperNotice ?? L("可选组件 · 仅用于写入 SMC 调节转速", "Optional · Used only for SMC fan speed writes"))
                             .font(.system(size: 9))
                             .foregroundStyle(controller.fanHelperNotice != nil ? theme.accentAmber : theme.textMuted)
                             .lineLimit(1)
@@ -2653,7 +2702,7 @@ struct HoverDetailInspectorView: View {
                     Button {
                         controller.installFanHelper()
                     } label: {
-                        Text(busy ? "安装中..." : "安装 Helper")
+                        Text(busy ? L("安装中...", "Installing...") : L("安装 Helper", "Install Helper"))
                             .font(.system(size: 9.5, weight: .semibold))
                             .foregroundStyle(theme.pillActiveText)
                             .lineLimit(1)
@@ -2682,14 +2731,14 @@ struct HoverDetailInspectorView: View {
         }
 
         // Expanded Multi-Category Sensors
-        detailBox("多域传感器与分项功耗") {
+        detailBox(L("多域传感器与分项功耗", "Sensors & Power Breakdown")) {
             HStack(spacing: 3) {
                 ForEach(SensorCategoryFilter.allCases) { filter in
                     let active = sensorFilter == filter
                     Button {
                         sensorFilter = filter
                     } label: {
-                        Text(filter.rawValue)
+                        Text(filter.title)
                             .font(.system(size: 9.5, weight: active ? .semibold : .medium))
                             .foregroundStyle(active ? theme.textPrimary : theme.textMuted)
                             .padding(.horizontal, 6.5)
@@ -2724,8 +2773,8 @@ struct HoverDetailInspectorView: View {
                 }
             }
             Divider().opacity(0.35)
-            detailRow("整机估算功耗", String(format: "%.1f W", snap.power.totalWatts), valueColor: theme.accentGreen)
-            detailRow("今日预估电费", controller.todayCostFormatted, valueColor: theme.accentAmber)
+            detailRow(L("整机估算功耗", "Est. Total Power"), String(format: "%.1f W", snap.power.totalWatts), valueColor: theme.accentGreen)
+            detailRow(L("今日预估电费", "Est. Cost Today"), controller.todayCostFormatted, valueColor: theme.accentAmber)
         }
     }
 
@@ -2736,48 +2785,58 @@ struct HoverDetailInspectorView: View {
             let batSeries = controller.historySeries(for: range, metric: \.batteryPercent)
             let stats = controller.historySummary(for: range, metric: \.batteryPercent)
             historyTrendBox(
-                title: "电池电量趋势",
+                title: L("电池电量趋势", "Battery Level History"),
                 primary: batSeries.isEmpty ? [Double(bat.chargePercent)] : batSeries,
                 maxVal: 100,
                 primaryColor: theme.accentGreen,
-                primaryLabel: "电量",
+                primaryLabel: L("电量", "Bat"),
                 unit: "%",
-                statsLine: String(format: "均值 %.0f%% · 峰值 %.0f%%", stats.avg, stats.max),
+                statsLine: L(
+                    String(format: "均值 %.0f%% · 峰值 %.0f%%", stats.avg, stats.max),
+                    String(format: "Avg %.0f%% · Peak %.0f%%", stats.avg, stats.max)
+                ),
                 bucketCount: stats.count
             )
         } else {
             let wattSeries = controller.historySeries(for: range, metric: \.totalWatts)
             let stats = controller.historySummary(for: range, metric: \.totalWatts)
             historyTrendBox(
-                title: "AC 整机功耗趋势",
+                title: L("AC 整机功耗趋势", "AC System Power History"),
                 primary: wattSeries.isEmpty ? [snap.power.totalWatts] : wattSeries,
                 maxVal: max(40.0, stats.max * 1.2),
                 primaryColor: theme.accentAmber,
-                primaryLabel: "功耗",
+                primaryLabel: L("功耗", "Pwr"),
                 unit: "W",
-                statsLine: String(format: "均值 %.1fW · 峰值 %.1fW", stats.avg, stats.max),
+                statsLine: L(
+                    String(format: "均值 %.1fW · 峰值 %.1fW", stats.avg, stats.max),
+                    String(format: "Avg %.1fW · Peak %.1fW", stats.avg, stats.max)
+                ),
                 bucketCount: stats.count
             )
         }
 
-        detailBox("电池健康与电源") {
+        detailBox(L("电池健康与电源", "Battery Health & Power")) {
             if let bat = snap.battery {
-                detailRow("电量 / 状态", "\(bat.chargePercent)% · \(bat.isCharging ? "充电中" : (bat.isPluggedIn ? "AC" : "放电"))", valueColor: theme.accentGreen)
-                detailRow("充放电功率", String(format: "%.1f W", bat.wattage))
-                detailRow("健康度 / 循环", "\(bat.healthPercent)% · \(bat.cycleCount) 次")
+                detailRow(
+                    L("电量 / 状态", "Charge / Status"),
+                    "\(bat.chargePercent)% · \(bat.isCharging ? L("充电中", "Charging") : (bat.isPluggedIn ? "AC" : L("放电", "Discharging")))",
+                    valueColor: theme.accentGreen
+                )
+                detailRow(L("充放电功率", "Battery Power"), String(format: "%.1f W", bat.wattage))
+                detailRow(L("健康度 / 循环", "Health / Cycles"), L("\(bat.healthPercent)% · \(bat.cycleCount) 次", "\(bat.healthPercent)% · \(bat.cycleCount) cycles"))
                 if let adapter = bat.adapterWatts {
-                    detailRow("适配器功率", "\(adapter) W")
+                    detailRow(L("适配器功率", "Adapter"), "\(adapter) W")
                 }
                 if let t = bat.temperatureCelsius {
-                    detailRow("电池温度", String(format: "%.1f °C", t))
+                    detailRow(L("电池温度", "Battery Temp"), String(format: "%.1f °C", t))
                 }
             } else {
-                detailRow("供电方式", "桌面主机 (常亮 AC)")
+                detailRow(L("供电方式", "Power Source"), L("桌面主机 (常亮 AC)", "Desktop Mac (AC Power)"))
             }
         }
-        detailBox(snap.bluetoothDevices.isEmpty ? "蓝牙外设电量" : "蓝牙外设电量 (\(snap.bluetoothDevices.count))") {
+        detailBox(snap.bluetoothDevices.isEmpty ? L("蓝牙外设电量", "Bluetooth Battery") : L("蓝牙外设电量 (\(snap.bluetoothDevices.count))", "Bluetooth Battery (\(snap.bluetoothDevices.count))")) {
             if snap.bluetoothDevices.isEmpty {
-                detailRow("未检测到外设", "—", valueColor: theme.textMuted)
+                detailRow(L("未检测到外设", "No devices detected"), "—", valueColor: theme.textMuted)
             } else {
                 VStack(spacing: 7) {
                     ForEach(snap.bluetoothDevices) { d in
@@ -2826,7 +2885,7 @@ struct HoverDetailInspectorView: View {
                 Button {
                     controller.groupProcessesByApp.toggle()
                 } label: {
-                    Text("合并")
+                    Text(L("合并", "Group"))
                         .font(.system(size: 9, weight: controller.groupProcessesByApp ? .semibold : .medium))
                         .foregroundStyle(controller.groupProcessesByApp ? theme.accentBlue : theme.textMuted)
                         .padding(.horizontal, 5)

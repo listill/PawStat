@@ -64,7 +64,6 @@ public final class SMCReader: @unchecked Sendable {
 
     private struct CachedFanStaticMeta {
         let id: Int
-        let name: String
         let minRpm: Int
         let maxRpm: Int
         let actualKey: String
@@ -421,14 +420,8 @@ public final class SMCReader: @unchecked Sendable {
             let minRpm = max(0, Int(round(readKeyValueLocked("F\(i)Mn") ?? 1000)))
             let maxRpmRaw = Int(round(readKeyValueLocked("F\(i)Mx") ?? 5200))
             let maxRpm = max(minRpm + 500, maxRpmRaw)
-            let name: String = switch fanCount {
-            case 1: "机身风扇"
-            case 2: i == 0 ? "左风扇" : "右风扇"
-            default: "风扇 \(i + 1)"
-            }
             meta.append(CachedFanStaticMeta(
                 id: i,
-                name: name,
                 minRpm: minRpm,
                 maxRpm: maxRpm,
                 actualKey: "F\(i)Ac",
@@ -446,6 +439,7 @@ public final class SMCReader: @unchecked Sendable {
 
         var results: [FanMetrics] = []
         results.reserveCapacity(metaList.count)
+        let fanCount = metaList.count
 
         for meta in metaList {
             let current = max(0, Int(round(readKeyValueLocked(meta.actualKey) ?? 0)))
@@ -467,9 +461,15 @@ public final class SMCReader: @unchecked Sendable {
                 targetRpm = nil
             }
 
+            let name: String = switch fanCount {
+            case 1: L("机身风扇", "System Fan")
+            case 2: meta.id == 0 ? L("左风扇", "Left Fan") : L("右风扇", "Right Fan")
+            default: L("风扇 \(meta.id + 1)", "Fan \(meta.id + 1)")
+            }
+
             results.append(FanMetrics(
                 id: meta.id,
-                name: meta.name,
+                name: name,
                 currentRpm: current,
                 minRpm: meta.minRpm,
                 maxRpm: meta.maxRpm,

@@ -267,10 +267,11 @@ public enum WeeklyReportImageRenderer {
             step: 4
         )
         drawText("PAWSTAT · PIXEL DUTY LOG", x: 68, topY: 94, maxWidth: 244, size: 14, bold: true, monospaced: true, hex: "#FFFDF7")
-        drawText("每周值班报", x: 52, topY: 124, maxWidth: 360, size: 36, bold: true, hex: "#FFF9EE", pixelShadowHex: "#1A110D")
+        drawText(L("每周值班报", "Weekly Duty Report"), x: 52, topY: 124, maxWidth: 480, size: PawL10n.isEnglish ? 32 : 36, bold: true, hex: "#FFF9EE", pixelShadowHex: "#1A110D")
 
         // Right: Dark Brass Date & Chip Plaque
         let dateFormatter = DateFormatter()
+        dateFormatter.locale = PawL10n.currentLocale
         dateFormatter.dateFormat = "yyyy.MM.dd"
         let dateString = dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(report.generatedAt)))
         drawPixelBox(
@@ -341,7 +342,7 @@ public enum WeeklyReportImageRenderer {
 
         // Career Rank line with pixel diamond accent
         fillRect(292, 282, 8, 8, hex: "#D97706")
-        drawText("当前值班职级：\(report.careerTitle)", x: 310, topY: 274, maxWidth: 560, size: 20, bold: true, hex: "#6B4E3B")
+        drawText(L("当前值班职级：\(report.careerTitle)", "Duty Rank: \(report.careerTitle)"), x: 310, topY: 274, maxWidth: 560, size: 20, bold: true, hex: "#6B4E3B")
 
         // RPG Gold-Bordered Parchment Title Scroll (`★ 本周称号 · ...`)
         // Left & right scroll wooden rollers
@@ -363,7 +364,7 @@ public enum WeeklyReportImageRenderer {
             step: 4
         )
         drawPixelSparkle(cx: 324, cy: 348, hex: "#F59E0B", size: 4)
-        drawText("本周称号 · \(report.weeklyTitle)", x: 346, topY: 336, maxWidth: 484, size: 21, bold: true, hex: "#78350F")
+        drawText(L("本周称号 · \(report.weeklyTitle)", "Weekly Title · \(report.weeklyTitle)"), x: 346, topY: 336, maxWidth: 484, size: PawL10n.isEnglish ? 19 : 21, bold: true, hex: "#78350F")
         drawPixelSparkle(cx: 848, cy: 348, hex: "#F59E0B", size: 4)
 
         // MARK: 4. 2×3 Pixel RPG Stat Tiles (Each with Hand-Drawn 20×20 Pixel Icon!)
@@ -379,49 +380,49 @@ public enum WeeklyReportImageRenderer {
 
         let tiles: [RPGStatTile] = [
             RPGStatTile(
-                title: "本周陪伴时长",
+                title: L("本周陪伴时长", "Companion Time"),
                 value: formatDuration(minutes: report.companionMinutes),
-                detail: "暖屋常驻守护值班记录",
+                detail: L("暖屋常驻守护值班记录", "Cozy room on-duty watch log"),
                 accentHex: "#D97706",
                 icon: .clock,
                 cpuBarRatio: nil
             ),
             RPGStatTile(
-                title: "AI 编程并肩时长",
+                title: L("AI 编程并肩时长", "AI Coding Together"),
                 value: formatDuration(minutes: report.aiCodingMinutes),
-                detail: "深度写码与算力协作时刻",
+                detail: L("深度写码与算力协作时刻", "Deep coding & AI pair sessions"),
                 accentHex: "#0284C7",
                 icon: .codeScreen,
                 cpuBarRatio: nil
             ),
             RPGStatTile(
-                title: "CPU 均值 / 峰值",
+                title: L("CPU 均值 / 峰值", "CPU Avg / Peak"),
                 value: String(format: "%.1f%%", report.avgCpuPercent),
-                detail: String(format: "峰值 %.1f%%", report.peakCpuPercent),
+                detail: L(String(format: "峰值 %.1f%%", report.peakCpuPercent), String(format: "Peak %.1f%%", report.peakCpuPercent)),
                 accentHex: "#4F46E5",
                 icon: .cpuChip,
                 cpuBarRatio: min(1.0, max(0.05, report.avgCpuPercent / 100.0))
             ),
             RPGStatTile(
-                title: "SoC 峰值温度",
+                title: L("SoC 峰值温度", "Peak SoC Temp"),
                 value: String(format: "%.1f°C", report.peakSocCelsius),
-                detail: String(format: "平均整机功耗 %.1f W", report.avgWatts),
+                detail: L(String(format: "平均整机功耗 %.1f W", report.avgWatts), String(format: "Avg System Power %.1f W", report.avgWatts)),
                 accentHex: "#DC2626",
                 icon: .thermometer,
                 cpuBarRatio: nil
             ),
             RPGStatTile(
-                title: "预估耗电与电费",
+                title: L("预估耗电与电费", "Est. Energy & Cost"),
                 value: String(format: "%.2f kWh", report.estimatedKwh),
-                detail: String(format: "本周预估电费约 ¥%.2f", report.estimatedCostCNY),
+                detail: L(String(format: "本周预估电费约 ¥%.2f", report.estimatedCostCNY), String(format: "Est. Weekly Cost ¥%.2f", report.estimatedCostCNY)),
                 accentHex: "#059669",
                 icon: .fishPower,
                 cpuBarRatio: nil
             ),
             RPGStatTile(
-                title: "最活跃应用 & 互动",
+                title: L("最活跃应用 & 互动", "Top App & Interactions"),
                 value: report.topAppName,
-                detail: "本周暖屋互动 \(report.totalInteractions) 次",
+                detail: L("本周暖屋互动 \(report.totalInteractions) 次", "\(report.totalInteractions) cozy room interactions"),
                 accentHex: "#E11D48",
                 icon: .heart,
                 cpuBarRatio: nil
@@ -544,8 +545,8 @@ public enum WeeklyReportImageRenderer {
             borderHex: "#D9A441",
             step: 4
         )
-        drawText("★ 像素勋章展示柜 · 已解锁 \(report.unlockedBadgeCount) / \(report.totalBadgeCount)", x: cabX + 36, topY: cabY + 21, maxWidth: 364, size: 16, bold: true, hex: "#FEF08A")
-        drawText("暖屋墙面实景挂墙徽记", x: cabX + cabW - 24, topY: cabY + 22, maxWidth: 260, size: 15, bold: true, hex: "#F5DFC2", alignRight: true)
+        drawText(L("★ 像素勋章展示柜 · 已解锁 \(report.unlockedBadgeCount) / \(report.totalBadgeCount)", "★ Pixel Badge Case · \(report.unlockedBadgeCount) / \(report.totalBadgeCount) Unlocked"), x: cabX + 36, topY: cabY + 21, maxWidth: 364, size: PawL10n.isEnglish ? 14.5 : 16, bold: true, hex: "#FEF08A")
+        drawText(L("暖屋墙面实景挂墙徽记", "Mounted on Cozy Room Wall"), x: cabX + cabW - 24, topY: cabY + 22, maxWidth: 280, size: 15, bold: true, hex: "#F5DFC2", alignRight: true)
 
         // Plush Deep-Crimson Velvet Interior
         let velX = cabX + 16
@@ -617,7 +618,7 @@ public enum WeeklyReportImageRenderer {
                 if let fishCoinCG {
                     drawPixelImage(fishCoinCG, x: bx + 102, y: slotY + 78, rw: 20, rh: 20)
                 }
-                drawText("+\(badge.rewardCoins) 鱼干", x: bx + 126, topY: slotY + 79, maxWidth: 118, size: 14, bold: true, hex: "#FDE047")
+                drawText(L("+\(badge.rewardCoins) 鱼干", "+\(badge.rewardCoins) Coins"), x: bx + 126, topY: slotY + 79, maxWidth: 118, size: 14, bold: true, hex: "#FDE047")
             } else {
                 // Recessed empty velvet socket with dashed golden pixel stitch & tiny brass mounting pin!
                 drawPixelBox(
@@ -639,8 +640,8 @@ public enum WeeklyReportImageRenderer {
                 fillRect(bx + slotW * 0.5 - 4, slotY + 30, 8, 8, hex: "#C8902E")
                 fillRect(bx + slotW * 0.5 - 4, slotY + 30, 4, 4, hex: "#FEF08A")
 
-                drawText("空展位 · 待挂像素勋章", x: bx + slotW * 0.5, topY: slotY + 58, maxWidth: slotW - 24, size: 14, bold: true, hex: "#C7A6AF", alignCenter: true)
-                drawText("陪伴值班解锁后可钉选展示", x: bx + slotW * 0.5, topY: slotY + 82, maxWidth: slotW - 24, size: 12, bold: false, hex: "#96727C", alignCenter: true)
+                drawText(L("空展位 · 待挂像素勋章", "Empty Slot · Pin a Badge"), x: bx + slotW * 0.5, topY: slotY + 58, maxWidth: slotW - 24, size: 14, bold: true, hex: "#C7A6AF", alignCenter: true)
+                drawText(L("陪伴值班解锁后可钉选展示", "Unlock on duty & pin to display"), x: bx + slotW * 0.5, topY: slotY + 82, maxWidth: slotW - 24, size: 12, bold: false, hex: "#96727C", alignCenter: true)
             }
         }
 
@@ -844,8 +845,8 @@ public enum WeeklyReportImageRenderer {
         if clamped >= 60 {
             let hours = clamped / 60
             let mins = clamped % 60
-            return mins == 0 ? "\(hours) 小时" : "\(hours) 小时 \(mins) 分"
+            return mins == 0 ? L("\(hours) 小时", "\(hours)h") : L("\(hours) 小时 \(mins) 分", "\(hours)h \(mins)m")
         }
-        return "\(clamped) 分钟"
+        return L("\(clamped) 分钟", "\(clamped)m")
     }
 }

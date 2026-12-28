@@ -11,6 +11,22 @@ import SwiftUI
 #endif
 
 final class PawStatCoreTests: XCTestCase {
+    private var previousAppLanguage: AppLanguage = .system
+
+    override func setUp() {
+        super.setUp()
+        previousAppLanguage = PawL10n.language
+        PawL10n.clearExternalCatalogs()
+        // Keep baseline legacy Chinese-string assertions deterministic on English CI runners
+        PawL10n.setLanguage(.zhHans, persist: false)
+    }
+
+    override func tearDown() {
+        PawL10n.clearExternalCatalogs()
+        PawL10n.setLanguage(previousAppLanguage, persist: false)
+        super.tearDown()
+    }
+
     private let idleCPU = CPUMetrics(totalPercent: 5, pCorePercent: 6, eCorePercent: 4, userPercent: 3, systemPercent: 2)
     private let idleGPU = GPUMetrics(utilizationPercent: 2)
     private let normalMem = MemoryMetrics(totalBytes: 32_000_000_000, usedBytes: 12_000_000_000, activeBytes: 7_000_000_000, wiredBytes: 2_000_000_000, compressedBytes: 3_000_000_000, swapUsedBytes: 0, pressure: .normal)
@@ -2338,5 +2354,110 @@ final class PawStatCoreTests: XCTestCase {
         await engine.setCustomProcessRules([blenderRule])
         _ = await engine.captureSnapshot()
         #endif
+    }
+
+    func testMultiLanguageSwitchEnglishAndExternalCatalog() throws {
+        // 1. System locale detection
+        XCTAssertEqual(AppLanguage.detectSystemLanguage(preferredLanguages: ["zh-Hans-CN"]), .zhHans)
+        XCTAssertEqual(AppLanguage.detectSystemLanguage(preferredLanguages: ["zh-Hant-TW"]), .zhHans)
+        XCTAssertEqual(AppLanguage.detectSystemLanguage(preferredLanguages: ["en-US"]), .en)
+        XCTAssertEqual(AppLanguage.detectSystemLanguage(preferredLanguages: ["ja-JP"]), .en)
+        XCTAssertEqual(AppLanguage.detectSystemLanguage(preferredLanguages: []), .en)
+
+        func containsCJK(_ text: String) -> Bool {
+            text.unicodeScalars.contains { scalar in
+                (0x4E00...0x9FFF).contains(scalar.value)
+            }
+        }
+
+        // 2. Live switch to English: verify ZERO CJK leaks across core models, presets, director, and reports
+        PawL10n.withLanguage(.en) {
+            XCTAssertTrue(PawL10n.isEnglish)
+            XCTAssertEqual(HistoryRange.allCases.map(\.displayLabel), ["1M", "1H", "24H", "7D", "30D"])
+            XCTAssertFalse(FanControlMode.allCases.map(\.displayName).contains(where: containsCJK))
+            XCTAssertFalse(FanCurvePreset.allPresets.map(\.name).contains(where: containsCJK))
+            XCTAssertFalse(PetSpecies.allCases.map(\.displayName).contains(where: containsCJK))
+            XCTAssertFalse(PetActivityState.allCases.map(\.displayName).contains(where: containsCJK))
+            XCTAssertFalse(RoomTheme.allCases.map(\.displayName).contains(where: containsCJK))
+            XCTAssertFalse(AmbientSoundKind.allCases.map(\.displayName).contains(where: containsCJK))
+            XCTAssertFalse(FloatingPetMode.allCases.map(\.displayName).contains(where: containsCJK))
+
+            // Dynamic static var catalogs must reflect English immediately
+            XCTAssertEqual(PetGenome.allPresets.count, 14)
+            XCTAssertFalse(PetGenome.allPresets.map(\.name).contains(where: containsCJK))
+            XCTAssertFalse(RoomDecorItem.allItems.map(\.name).contains(where: containsCJK))
+            XCTAssertFalse(PawBadgeDefinition.allBadges.map(\.name).contains(where: containsCJK))
+            XCTAssertFalse(PawBadgeDefinition.allBadges.map(\.description).contains(where: containsCJK))
+
+            let life = PetLifeState()
+            XCTAssertFalse(containsCJK(life.careerTitle), "English careerTitle leaked CJK: \(life.careerTitle)")
+
+            var director = PetDirector(initialState: .aiCoding, species: .cat)
+            director.step(nightMode: false)
+            XCTAssertFalse(containsCJK(director.narrative), "English PetDirector narrative leaked CJK: \(director.narrative)")
+
+            let btClass = BluetoothBatteryDevice.classify(name: "Keychron K8", minorType: "Keyboard")
+            let btKeyboard = BluetoothBatteryDevice(name: "Keychron K8", percent: 80, kind: btClass.kind, modelSubtitle: btClass.modelSubtitle)
+            XCTAssertFalse(containsCJK(btKeyboard.typeDisplayName), "English Bluetooth type leaked CJK: \(btKeyboard.typeDisplayName)")
+
+            let now = Date()
+            let snap = PawStatSnapshot(
+                hostId: "mac-en",
+                hostName: "MacBook Pro",
+                chipName: "Apple M4 Pro",
+                timestamp: Int64(now.timeIntervalSince1970),
+                uptimeSeconds: 7200,
+                petActivityState: .aiCoding,
+                cpu: idleCPU,
+                gpu: idleGPU,
+                memory: normalMem,
+                power: PowerMetrics(totalWatts: 18.0, cpuWatts: 10.0, gpuWatts: 4.0, aneWatts: 1.0, todayKwh: 0.3),
+                thermal: coolThermal,
+                network: quietNet,
+                volumes: [],
+                media: .none,
+                activeAIApps: [],
+                topProcesses: []
+            )
+            let histURL = URL(fileURLWithPath: "/tmp/pawstat_i18n_hist_\(UUID().uuidString).json")
+            defer { try? FileManager.default.removeItem(at: histURL) }
+            let histStore = TelemetryHistoryStore(storageURL: histURL)
+            histStore.record(snapshot: snap)
+
+            let weekly = WeeklyDutyReport.build(from: histStore, life: life, genome: .orangeCat, snapshot: snap, electricityPrice: 0.62)
+            XCTAssertFalse(containsCJK(weekly.weeklyTitle), "English weeklyTitle leaked CJK: \(weekly.weeklyTitle)")
+            XCTAssertFalse(containsCJK(weekly.speciesName))
+
+            let monthly = MonthlyBattleReport.build(from: histStore, life: life, genome: .orangeCat, snapshot: snap, electricityPrice: 0.62, now: now)
+            XCTAssertFalse(containsCJK(monthly.periodLabel), "English monthly periodLabel leaked CJK: \(monthly.periodLabel)")
+            XCTAssertFalse(monthly.highlights.contains(where: containsCJK), "English monthly highlights leaked CJK: \(monthly.highlights)")
+
+            // Verify English PNG reports render cleanly
+            #if os(macOS)
+            let weeklyImg = WeeklyReportImageRenderer.renderCGImage(report: weekly, genome: .orangeCat)
+            XCTAssertNotNil(weeklyImg)
+            let monthlyImg = MonthlyReportImageRenderer.renderCGImage(report: monthly, genome: .orangeCat)
+            XCTAssertNotNil(monthlyImg)
+            XCTAssertEqual(MediaCollector.matchMusicAppName(bundleId: "com.netease.163music"), "NetEase Music")
+            #endif
+        }
+
+        // 3. Switching back restores Simplified Chinese immediately
+        XCTAssertFalse(PawL10n.isEnglish)
+        XCTAssertEqual(HistoryRange.allCases.map(\.displayLabel), ["1分", "1时", "24时", "7天", "30天"])
+
+        // 4. External JSON catalog override (extensibility for additional languages)
+        let catalogURL = URL(fileURLWithPath: "/tmp/pawstat_locale_override_\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: catalogURL) }
+        let jsonData = try JSONEncoder().encode(["Settings": "Preferences (Custom)"])
+        try jsonData.write(to: catalogURL)
+        XCTAssertTrue(PawL10n.loadExternalCatalog(languageCode: ResolvedAppLanguage.en.rawValue, from: catalogURL))
+        PawL10n.withLanguage(.en) {
+            XCTAssertEqual(L("设置", "Settings"), "Preferences (Custom)")
+        }
+        PawL10n.clearExternalCatalogs()
+        PawL10n.withLanguage(.en) {
+            XCTAssertEqual(L("设置", "Settings"), "Settings")
+        }
     }
 }

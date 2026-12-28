@@ -275,7 +275,7 @@ public final class BatteryCollector: @unchecked Sendable {
             if IORegistryEntryCreateCFProperties(service, &propsRef, kCFAllocatorDefault, 0) == KERN_SUCCESS,
                let dict = propsRef?.takeRetainedValue() as? [String: Any],
                let pct = dict["BatteryPercent"] as? Int, pct >= 0 && pct <= 100 {
-                let name = ((dict["Product"] as? String) ?? "蓝牙外设").trimmingCharacters(in: .whitespacesAndNewlines)
+                let name = ((dict["Product"] as? String) ?? L("蓝牙外设", "Bluetooth Device")).trimmingCharacters(in: .whitespacesAndNewlines)
                 let key = Self.normalizeDeviceKey(name)
                 if !key.isEmpty && !seen.contains(key) {
                     seen.insert(key)

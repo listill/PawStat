@@ -74,6 +74,7 @@ struct GuardianFocusView: View {
     }
 
     var body: some View {
+        let _ = controller.appLanguage
         ScrollView {
             VStack(spacing: 16) {
                 // Row 1: Desktop Reach (Floating Pet + Top Notch Companion)
@@ -109,14 +110,14 @@ struct GuardianFocusView: View {
 
     private var floatingPetCard: some View {
         let cfg = controller.guardianConfig
-        return walnutCard(iconId: "floating", title: "桌面悬浮小宠", tag: cfg.floatingPetEnabled ? "运行中" : "已收起") {
+        return walnutCard(iconId: "floating", title: L("桌面悬浮小宠", "Floating Desktop Pet"), tag: cfg.floatingPetEnabled ? L("运行中", "Active") : L("已收起", "Hidden")) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("开启桌面置顶小宠")
+                        Text(L("开启桌面置顶小宠", "Enable Always-on-Top Pet"))
                             .font(.system(size: 12.5, weight: .bold))
                             .foregroundStyle(inkPrimary)
-                        Text("可自由拖拽到桌面任意角落，轻拍会冒粉红爱心")
+                        Text(L("可自由拖拽到桌面任意角落，轻拍会冒粉红爱心", "Drag anywhere on your desktop; tap to pet for hearts."))
                             .font(.system(size: 11))
                             .foregroundStyle(inkSecondary)
                     }
@@ -128,7 +129,7 @@ struct GuardianFocusView: View {
                 }
 
                 HStack {
-                    Text("展示形态")
+                    Text(L("展示形态", "Display Mode"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(inkSecondary)
                     Spacer()
@@ -173,7 +174,7 @@ struct GuardianFocusView: View {
                 }
 
                 HStack {
-                    Text("靠近边缘自动磁吸（≤ 52pt）")
+                    Text(L("靠近边缘自动磁吸（≤ 52pt）", "Magnetic Edge Snap (≤ 52pt)"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(inkSecondary)
                     Spacer()
@@ -191,14 +192,14 @@ struct GuardianFocusView: View {
     private var notchCompanionCard: some View {
         let cfg = controller.guardianConfig
         let currentTag = controller.activeMenuBarLiveActivityTag
-        return walnutCard(iconId: "notch", title: "菜单栏实时活动", tag: cfg.notchCompanionEnabled ? (currentTag?.text ?? "待机静默") : "已关闭") {
+        return walnutCard(iconId: "notch", title: L("菜单栏实时活动", "Menu Bar Live Activity"), tag: cfg.notchCompanionEnabled ? (currentTag?.text ?? L("待机静默", "Standby")) : L("已关闭", "Off")) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("集成进顶部菜单栏图标旁")
+                        Text(L("集成进顶部菜单栏图标旁", "Show Next to Menu Bar Pet Icon"))
                             .font(.system(size: 12.5, weight: .bold))
                             .foregroundStyle(inkPrimary)
-                        Text("专注倒计时、小憩睡觉、长任务与音乐动态紧贴宠物图标显示，零额外浮窗")
+                        Text(L("专注倒计时、小憩睡觉、长任务与音乐动态紧贴宠物图标显示，零额外浮窗", "Displays focus timer, nap, long-task & music pills right beside your pet icon — zero extra popups."))
                             .font(.system(size: 11))
                             .foregroundStyle(inkSecondary)
                     }
@@ -213,7 +214,7 @@ struct GuardianFocusView: View {
                     Circle()
                         .fill(currentTag != nil ? Color(hex: currentTag!.accentHex) : Color(hex: 0x34D399))
                         .frame(width: 7, height: 7)
-                    Text(currentTag != nil ? "当前菜单栏展示：\(currentTag!.text)" : "已预置 Apple ActivityKit 跨端接口，供 iOS 伴侣联动")
+                    Text(currentTag != nil ? L("当前菜单栏展示：\(currentTag!.text)", "Showing in menu bar: \(currentTag!.text)") : L("已预置 Apple ActivityKit 跨端接口，供 iOS 伴侣联动", "ActivityKit bridge ready for future iOS companion sync."))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(inkSecondary)
                         .lineLimit(2)
@@ -227,13 +228,13 @@ struct GuardianFocusView: View {
 
                 // Reverse Music Control Accessibility Status Strip
                 HStack(spacing: 8) {
-                    Text("黑胶反向暂停音乐 App（辅助功能）")
+                    Text(L("黑胶反向暂停音乐 App（辅助功能）", "Vinyl Reverse Pause for Music Apps (Accessibility)"))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(inkSecondary)
                         .lineLimit(1)
                     Spacer()
                     if accessibilityTrusted {
-                        Text("已授权 ✓")
+                        Text(L("已授权 ✓", "Granted ✓"))
                             .font(.system(size: 10.5, weight: .bold))
                             .foregroundStyle(Color(hex: 0x15803D))
                             .padding(.horizontal, 8)
@@ -245,7 +246,7 @@ struct GuardianFocusView: View {
                             MediaPlaybackController.promptAccessibilityPermission()
                             accessibilityTrusted = MediaPlaybackController.isAccessibilityTrusted
                         } label: {
-                            Text("授权反向暂停音乐")
+                            Text(L("授权反向暂停音乐", "Grant Access"))
                                 .font(.system(size: 10.5, weight: .bold))
                                 .foregroundStyle(Color(hex: 0x3B2314))
                                 .padding(.horizontal, 9)
@@ -269,12 +270,12 @@ struct GuardianFocusView: View {
 
     private var pomodoroCard: some View {
         let pomo = controller.pomodoro
-        return walnutCard(iconId: "pomodoro", title: "像素番茄专注", tag: "今日完成 \(pomo.completedSessionsToday) 次") {
+        return walnutCard(iconId: "pomodoro", title: L("像素番茄专注", "Pixel Pomodoro Focus"), tag: L("今日完成 \(pomo.completedSessionsToday) 次", "\(pomo.completedSessionsToday) Done Today")) {
             VStack(spacing: 12) {
                 // Retro Pixel Clock Face
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(pomo.isBreakSleepingActive ? "小憩睡觉中 💤" : pomo.phase.displayName)
+                        Text(pomo.isBreakSleepingActive ? L("小憩睡觉中 💤", "Napping 💤") : pomo.phase.displayName)
                             .font(.system(size: 10.5, weight: .bold))
                             .foregroundStyle(
                                 pomo.isBreakSleepingActive
@@ -296,7 +297,7 @@ struct GuardianFocusView: View {
                                 Button {
                                     controller.selectPomodoroDuration(mins)
                                 } label: {
-                                    Text("\(mins)分")
+                                    Text(L("\(mins)分", "\(mins)m"))
                                         .font(.system(size: 10.5, weight: active ? .bold : .semibold, design: .monospaced))
                                         .foregroundStyle(active ? Color(hex: 0x3B2314) : Color(hex: 0xDFC6AA))
                                         .padding(.horizontal, 8)
@@ -310,8 +311,8 @@ struct GuardianFocusView: View {
                         }
                         Text(
                             pomo.isBreakSleepingActive
-                                ? "\(controller.genome.name) 已摘下耳机蜷成团陪睡 Zzz"
-                                : "专注完成奖励 +25 鱼干与 +40 XP"
+                                ? L("\(controller.genome.name) 已摘下耳机蜷成团陪睡 Zzz", "\(controller.genome.name) curled up for a cozy nap Zzz")
+                                : L("专注完成奖励 +25 鱼干与 +40 XP", "Reward: +25 Fish Coins & +40 XP per session")
                         )
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(pomo.isBreakSleepingActive ? Color(hex: 0x86EFAC) : Color(hex: 0xD9C2A8))
@@ -334,15 +335,15 @@ struct GuardianFocusView: View {
 
                 HStack(spacing: 8) {
                     pixelButton(
-                        pomo.isRunning ? "暂停计时" : (pomo.phase == .idle || pomo.phase == .completed ? "开始专注" : "继续计时"),
+                        pomo.isRunning ? L("暂停计时", "Pause") : (pomo.phase == .idle || pomo.phase == .completed ? L("开始专注", "Start Focus") : L("继续计时", "Resume")),
                         style: .gold
                     ) {
                         controller.togglePomodoroPause()
                     }
-                    pixelButton(pomo.isBreakSleepingActive ? "小憩中 💤" : "小憩睡觉（\(pomo.breakMinutes) 分）", style: pomo.isBreakSleepingActive ? .mint : .warm) {
+                    pixelButton(pomo.isBreakSleepingActive ? L("小憩中 💤", "Napping 💤") : L("小憩睡觉（\(pomo.breakMinutes) 分）", "Nap Break (\(pomo.breakMinutes)m)"), style: pomo.isBreakSleepingActive ? .mint : .warm) {
                         controller.startPomodoroBreak()
                     }
-                    pixelButton("重置", style: .warm) {
+                    pixelButton(L("重置", "Reset"), style: .warm) {
                         controller.resetPomodoro()
                     }
                     Spacer()
@@ -355,7 +356,7 @@ struct GuardianFocusView: View {
 
     private var ambientSoundCard: some View {
         let cfg = controller.guardianConfig
-        return walnutCard(iconId: "sound", title: "暖屋白噪音", tag: cfg.ambientSound.displayName) {
+        return walnutCard(iconId: "sound", title: L("暖屋白噪音", "Cozy Ambient Noise"), tag: cfg.ambientSound.displayName) {
             VStack(alignment: .leading, spacing: 12) {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 7), GridItem(.flexible(), spacing: 7), GridItem(.flexible(), spacing: 7)], spacing: 7) {
                     ForEach(AmbientSoundKind.allCases) { kind in
@@ -391,7 +392,7 @@ struct GuardianFocusView: View {
                 }
 
                 HStack(spacing: 10) {
-                    Text("音量")
+                    Text(L("音量", "Volume"))
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(inkSecondary)
                     Slider(
@@ -410,10 +411,10 @@ struct GuardianFocusView: View {
                 }
 
                 HStack(spacing: 10) {
-                    pixelButton("试听像素提醒铃", style: .warm) {
+                    pixelButton(L("试听像素提醒铃", "Test Chime"), style: .warm) {
                         controller.ambientSoundEngine.playGentleChime()
                     }
-                    Text("开启白噪音或专注时，暖屋小伙伴会自动戴上耳机")
+                    Text(L("开启白噪音或专注时，暖屋小伙伴会自动戴上耳机", "Your pet automatically puts on headphones during focus or ambient audio."))
                         .font(.system(size: 11))
                         .foregroundStyle(inkSecondary)
                         .lineLimit(1)
@@ -426,7 +427,7 @@ struct GuardianFocusView: View {
 
     private var guardianAlertCard: some View {
         let cfg = controller.guardianConfig
-        return walnutCard(iconId: "shield", title: "主动守护与长任务监听", tag: controller.activeLongTaskSummary == nil ? "静默值班中" : "守护长任务中") {
+        return walnutCard(iconId: "shield", title: L("主动守护与长任务监听", "Hardware Guardian & Long-Task Watcher"), tag: controller.activeLongTaskSummary == nil ? L("静默值班中", "Standing By") : L("守护长任务中", "Watching Task")) {
             VStack(alignment: .leading, spacing: 14) {
                 // Live Long-Task Status Bar
                 HStack(spacing: 10) {
@@ -437,19 +438,19 @@ struct GuardianFocusView: View {
                             .frame(width: 18, height: 18)
                     }
                     if let task = controller.activeLongTaskSummary {
-                        Text("正在守护长任务：\(task.appName)（已持续运行 \(GuardianAlertEngine.formatDuration(task.busySeconds))）")
+                        Text(L("正在守护长任务：\(task.appName)（已持续运行 \(GuardianAlertEngine.formatDuration(task.busySeconds))）", "Watching long task: \(task.appName) (running \(GuardianAlertEngine.formatDuration(task.busySeconds)))"))
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(theme.accentGreen)
                     } else {
-                        Text("静默监听编译、转码与本地推理任务，完成后 \(controller.genome.name) 会举起小旗提醒你")
+                        Text(L("静默监听编译、转码与本地推理任务，完成后 \(controller.genome.name) 会举起小旗提醒你", "Silently watches builds, renders & local LLM runs — \(controller.genome.name) raises a flag when done."))
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(inkSecondary)
                     }
                     Spacer()
-                    pixelButton("模拟长任务完成", style: .gold) {
+                    pixelButton(L("模拟长任务完成", "Demo Task Done"), style: .gold) {
                         controller.triggerDemoLongTaskComplete()
                     }
-                    pixelButton("模拟高温提醒", style: .warm) {
+                    pixelButton(L("模拟高温提醒", "Demo High Temp"), style: .warm) {
                         controller.triggerDemoHighTempAlert()
                     }
                 }
@@ -462,8 +463,8 @@ struct GuardianFocusView: View {
                 // 6 Guardian Rules Grid
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 9) {
                     guardianRuleRow(
-                        title: "芯片持续高温",
-                        detail: "≥ \(Int(cfg.highTempThresholdC))°C 持续 \(cfg.highTempSustainedSeconds) 秒",
+                        title: L("芯片持续高温", "Sustained High Temp"),
+                        detail: L("≥ \(Int(cfg.highTempThresholdC))°C 持续 \(cfg.highTempSustainedSeconds) 秒", "≥ \(Int(cfg.highTempThresholdC))°C for \(cfg.highTempSustainedSeconds)s"),
                         isOn: Binding(
                             get: { controller.guardianConfig.highTempEnabled },
                             set: { val in controller.updateGuardianConfig { $0.highTempEnabled = val } }
@@ -475,8 +476,8 @@ struct GuardianFocusView: View {
                     )
 
                     guardianRuleRow(
-                        title: "内存与 Swap 高压",
-                        detail: "内存告急或 Swap ≥ \(Int(cfg.swapThresholdGB)) GB",
+                        title: L("内存与 Swap 高压", "Memory & Swap Pressure"),
+                        detail: L("内存告急或 Swap ≥ \(Int(cfg.swapThresholdGB)) GB", "Critical RAM or Swap ≥ \(Int(cfg.swapThresholdGB)) GB"),
                         isOn: Binding(
                             get: { controller.guardianConfig.memoryAlertEnabled },
                             set: { val in controller.updateGuardianConfig { $0.memoryAlertEnabled = val } }
@@ -488,8 +489,8 @@ struct GuardianFocusView: View {
                     )
 
                     guardianRuleRow(
-                        title: "磁盘可用空间不足",
-                        detail: "剩余低于 \(Int(cfg.lowDiskMinGB)) GB",
+                        title: L("磁盘可用空间不足", "Low Disk Space"),
+                        detail: L("剩余低于 \(Int(cfg.lowDiskMinGB)) GB", "Free space below \(Int(cfg.lowDiskMinGB)) GB"),
                         isOn: Binding(
                             get: { controller.guardianConfig.lowDiskEnabled },
                             set: { val in controller.updateGuardianConfig { $0.lowDiskEnabled = val } }
@@ -501,8 +502,8 @@ struct GuardianFocusView: View {
                     )
 
                     guardianRuleRow(
-                        title: "单进程异常飙高",
-                        detail: "CPU ≥ \(Int(cfg.runawayCpuThreshold))% 持续 \(cfg.runawaySustainedSeconds) 秒",
+                        title: L("单进程异常飙高", "Runaway Process"),
+                        detail: L("CPU ≥ \(Int(cfg.runawayCpuThreshold))% 持续 \(cfg.runawaySustainedSeconds) 秒", "CPU ≥ \(Int(cfg.runawayCpuThreshold))% for \(cfg.runawaySustainedSeconds)s"),
                         isOn: Binding(
                             get: { controller.guardianConfig.runawayProcessEnabled },
                             set: { val in controller.updateGuardianConfig { $0.runawayProcessEnabled = val } }
@@ -514,8 +515,8 @@ struct GuardianFocusView: View {
                     )
 
                     guardianRuleRow(
-                        title: "低瓦慢充提醒",
-                        detail: "外接供电不足导致掉电时提醒",
+                        title: L("低瓦慢充提醒", "Slow Charging Alert"),
+                        detail: L("外接供电不足导致掉电时提醒", "Alert if battery drains while plugged in"),
                         isOn: Binding(
                             get: { controller.guardianConfig.slowChargingEnabled },
                             set: { val in controller.updateGuardianConfig { $0.slowChargingEnabled = val } }
@@ -524,8 +525,8 @@ struct GuardianFocusView: View {
                     )
 
                     guardianRuleRow(
-                        title: "长任务完成举旗",
-                        detail: "高负载满 \(cfg.longTaskMinBusySeconds) 秒回落空闲即提醒",
+                        title: L("长任务完成举旗", "Long-Task Flag"),
+                        detail: L("高负载满 \(cfg.longTaskMinBusySeconds) 秒回落空闲即提醒", "Alert when heavy load (≥\(cfg.longTaskMinBusySeconds)s) finishes"),
                         isOn: Binding(
                             get: { controller.guardianConfig.longTaskEnabled },
                             set: { val in controller.updateGuardianConfig { $0.longTaskEnabled = val } }
@@ -538,14 +539,14 @@ struct GuardianFocusView: View {
                 if !controller.recentGuardianAlerts.isEmpty {
                     VStack(alignment: .leading, spacing: 7) {
                         HStack {
-                            Text("最近守护播报")
+                            Text(L("最近守护播报", "Recent Guardian Alerts"))
                                 .font(.system(size: 11.5, weight: .bold))
                                 .foregroundStyle(inkPrimary)
                             Spacer()
                             Button {
                                 controller.recentGuardianAlerts.removeAll()
                             } label: {
-                                Text("清空记录")
+                                Text(L("清空记录", "Clear"))
                                     .font(.system(size: 10.5, weight: .semibold))
                                     .foregroundStyle(inkSecondary)
                             }
@@ -590,22 +591,22 @@ struct GuardianFocusView: View {
     private var customProcessRulesCard: some View {
         let rules = controller.customAutomation.processRules
         let stateOptions: [(PetActivityState, String)] = [
-            (.aiCoding, "专注写码"),
-            (.localLLM, "本地炼丹"),
-            (.heavyBuild, "编译构建"),
-            (.watchingVideo, "影音追剧")
+            (.aiCoding, L("专注写码", "Coding")),
+            (.localLLM, L("本地炼丹", "Local LLM")),
+            (.heavyBuild, L("编译构建", "Building")),
+            (.watchingVideo, L("影音追剧", "Video"))
         ]
         let cpuOptions: [Double] = [5, 8, 15, 25]
 
-        return walnutCard(iconId: "flag", title: "自定义进程规则", tag: "\(rules.count) 条规则") {
+        return walnutCard(iconId: "flag", title: L("自定义进程规则", "Custom Process Rules"), tag: L("\(rules.count) 条规则", "\(rules.count) Rules")) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("为任意应用（如 Blender、Final Cut Pro、Python 脚本）绑定宠物动作与气泡台词，命中时自动联动小屋。")
+                Text(L("为任意应用（如 Blender、Final Cut Pro、Python 脚本）绑定宠物动作与气泡台词，命中时自动联动小屋。", "Bind any app (Blender, Final Cut Pro, Python) to a pet state & speech bubble."))
                     .font(.system(size: 11))
                     .foregroundStyle(inkSecondary)
 
                 // Quick Preset Chips
                 HStack(spacing: 6) {
-                    Text("一键预设")
+                    Text(L("一键预设", "Presets"))
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(inkSecondary)
                     ForEach(CustomAutomationConfig.sampleProcessRulePresets) { preset in
@@ -632,12 +633,12 @@ struct GuardianFocusView: View {
                 // Inline Add Form
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        warmInputField("进程关键词（如 blender）", text: $ruleKeywordDraft)
-                        warmInputField("展示名称（如 Blender 3D）", text: $ruleDisplayNameDraft)
+                        warmInputField(L("进程关键词（如 blender）", "Process keyword (e.g. blender)"), text: $ruleKeywordDraft)
+                        warmInputField(L("展示名称（如 Blender 3D）", "Display name (e.g. Blender 3D)"), text: $ruleDisplayNameDraft)
                     }
 
                     HStack(spacing: 6) {
-                        Text("状态")
+                        Text(L("状态", "State"))
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(inkSecondary)
                         ForEach(stateOptions, id: \.0) { pair in
@@ -682,7 +683,7 @@ struct GuardianFocusView: View {
                     }
 
                     HStack(spacing: 8) {
-                        warmInputField("命中时的宠物气泡台词（可选）", text: $ruleBubbleDraft)
+                        warmInputField(L("命中时的宠物气泡台词（可选）", "Pet bubble text on match (optional)"), text: $ruleBubbleDraft)
                         Button {
                             let kw = ruleKeywordDraft.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !kw.isEmpty else { return }
@@ -702,7 +703,7 @@ struct GuardianFocusView: View {
                             ruleDisplayNameDraft = ""
                             ruleBubbleDraft = ""
                         } label: {
-                            Text("添加规则")
+                            Text(L("添加规则", "Add Rule"))
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(Color(hex: 0x3B2314))
                                 .padding(.horizontal, 12)
@@ -722,7 +723,7 @@ struct GuardianFocusView: View {
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(woodBorder.opacity(0.6), lineWidth: 1))
 
                 if rules.isEmpty {
-                    Text("尚未添加自定义规则，可点击上方预设快速体验。")
+                    Text(L("尚未添加自定义规则，可点击上方预设快速体验。", "No custom rules yet — try a preset above to get started."))
                         .font(.system(size: 11))
                         .foregroundStyle(inkSecondary)
                         .padding(.vertical, 4)
@@ -758,7 +759,7 @@ struct GuardianFocusView: View {
                                 Button {
                                     controller.previewCustomProcessRule(rule)
                                 } label: {
-                                    Text("试触发")
+                                    Text(L("试触发", "Test"))
                                         .font(.system(size: 10, weight: .bold))
                                         .foregroundStyle(inkPrimary)
                                         .padding(.horizontal, 7.5)
@@ -804,23 +805,23 @@ struct GuardianFocusView: View {
     private var customPetQuotesCard: some View {
         let quotes = controller.customAutomation.petQuotes
         let quoteStates: [(PetActivityState?, String)] = [
-            (nil, "任意状态"),
-            (.idle, "发呆"),
-            (.aiCoding, "写码"),
-            (.localLLM, "炼丹"),
-            (.heavyBuild, "构建"),
-            (.overheatOrMemAlert, "高温")
+            (nil, L("任意状态", "Any")),
+            (.idle, L("发呆", "Idle")),
+            (.aiCoding, L("写码", "Coding")),
+            (.localLLM, L("炼丹", "LLM")),
+            (.heavyBuild, L("构建", "Build")),
+            (.overheatOrMemAlert, L("高温", "Hot"))
         ]
 
-        return walnutCard(iconId: "notch", title: "自定义宠物气泡台词", tag: "\(quotes.count) 句台词") {
+        return walnutCard(iconId: "notch", title: L("自定义宠物气泡台词", "Custom Pet Quotes"), tag: L("\(quotes.count) 句台词", "\(quotes.count) Quotes")) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("写下想让 \(controller.genome.name) 陪你工作时说的话，按状态触发或日常随机冒泡。")
+                Text(L("写下想让 \(controller.genome.name) 陪你工作时说的话，按状态触发或日常随机冒泡。", "Write lines for \(controller.genome.name) to say during specific states or at random."))
                     .font(.system(size: 11))
                     .foregroundStyle(inkSecondary)
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 4.5) {
-                        Text("时机")
+                        Text(L("时机", "When"))
                             .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(inkSecondary)
                         ForEach(Array(quoteStates.enumerated()), id: \.offset) { _, pair in
@@ -844,7 +845,7 @@ struct GuardianFocusView: View {
                     }
 
                     HStack(spacing: 8) {
-                        warmInputField("例如：别忘了喝水，今天也要早点收工！", text: $quoteTextDraft)
+                        warmInputField(L("例如：别忘了喝水，今天也要早点收工！", "e.g. Remember to hydrate & wrap up on time!"), text: $quoteTextDraft)
                         Button {
                             let trimmed = quoteTextDraft.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !trimmed.isEmpty else { return }
@@ -853,7 +854,7 @@ struct GuardianFocusView: View {
                             )
                             quoteTextDraft = ""
                         } label: {
-                            Text("添加台词")
+                            Text(L("添加台词", "Add Quote"))
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(Color(hex: 0x3B2314))
                                 .padding(.horizontal, 11)
@@ -874,10 +875,10 @@ struct GuardianFocusView: View {
                             ) {
                                 controller.triggerCustomQuotePreview(text: line)
                             } else {
-                                controller.triggerCustomQuotePreview(text: "\(controller.genome.name) 正在认真替你看着机器状态哦～")
+                                controller.triggerCustomQuotePreview(text: L("\(controller.genome.name) 正在认真替你看着机器状态哦～", "\(controller.genome.name) is keeping a close eye on your Mac~"))
                             }
                         } label: {
-                            Text("试说一句")
+                            Text(L("试说一句", "Preview"))
                                 .font(.system(size: 10.5, weight: .bold))
                                 .foregroundStyle(inkPrimary)
                                 .padding(.horizontal, 9.5)
@@ -896,7 +897,7 @@ struct GuardianFocusView: View {
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(woodBorder.opacity(0.6), lineWidth: 1))
 
                 if quotes.isEmpty {
-                    Text("还没有自定义台词，写一句专属于你和 \(controller.genome.name) 的日常暗号吧。")
+                    Text(L("还没有自定义台词，写一句专属于你和 \(controller.genome.name) 的日常暗号吧。", "No custom quotes yet — add a signature line for \(controller.genome.name)."))
                         .font(.system(size: 11))
                         .foregroundStyle(inkSecondary)
                         .padding(.vertical, 4)
@@ -904,7 +905,7 @@ struct GuardianFocusView: View {
                     VStack(spacing: 6) {
                         ForEach(quotes) { quote in
                             HStack(spacing: 8) {
-                                Text(quote.triggerState?.displayName ?? "任意状态")
+                                Text(quote.triggerState?.displayName ?? L("任意状态", "Any"))
                                     .font(.system(size: 9.5, weight: .bold))
                                     .foregroundStyle(Color(hex: 0xD97706))
                                     .padding(.horizontal, 6)
@@ -922,7 +923,7 @@ struct GuardianFocusView: View {
                                 Button {
                                     controller.triggerCustomQuotePreview(text: quote.text)
                                 } label: {
-                                    Text("试说")
+                                    Text(L("试说", "Say"))
                                         .font(.system(size: 10, weight: .bold))
                                         .foregroundStyle(inkPrimary)
                                         .padding(.horizontal, 7.5)
@@ -1187,6 +1188,7 @@ struct FocusQuickStartSheet: View {
     }
 
     var body: some View {
+        let _ = controller.appLanguage
         let pomo = controller.pomodoro
         let cfg = controller.guardianConfig
 
@@ -1207,10 +1209,10 @@ struct FocusQuickStartSheet: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("快捷专注与守护")
+                    Text(L("快捷专注与守护", "Quick Focus & Guardian"))
                         .font(.system(size: 14.5, weight: .bold))
                         .foregroundStyle(Color(hex: 0xFEF3C7))
-                    Text("\(controller.genome.name) 随时戴上耳机陪你专注，或蜷成团陪你小憩")
+                    Text(L("\(controller.genome.name) 随时戴上耳机陪你专注，或蜷成团陪你小憩", "\(controller.genome.name) is ready to focus with headphones or curl up for a nap."))
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(Color(hex: 0xDFC6AA))
                 }
@@ -1246,7 +1248,7 @@ struct FocusQuickStartSheet: View {
                 VStack(spacing: 10) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(pomo.isBreakSleepingActive ? "小憩睡觉中 💤" : pomo.phase.displayName)
+                            Text(pomo.isBreakSleepingActive ? L("小憩睡觉中 💤", "Napping 💤") : pomo.phase.displayName)
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(pomo.isBreakSleepingActive ? Color(hex: 0x86EFAC) : Color(hex: 0xFBBF24))
                             Text(pomo.formattedRemaining)
@@ -1263,7 +1265,7 @@ struct FocusQuickStartSheet: View {
                                 Button {
                                     controller.selectPomodoroDuration(mins)
                                 } label: {
-                                    Text("\(mins)分")
+                                    Text(L("\(mins)分", "\(mins)m"))
                                         .font(.system(size: 10.5, weight: active ? .bold : .semibold, design: .monospaced))
                                         .foregroundStyle(active ? Color(hex: 0x3B2314) : Color(hex: 0xDFC6AA))
                                         .padding(.horizontal, 8)
@@ -1293,7 +1295,7 @@ struct FocusQuickStartSheet: View {
 
                     HStack(spacing: 8) {
                         quickActionBtn(
-                            pomo.isRunning ? "暂停计时" : (pomo.phase == .idle || pomo.phase == .completed ? "开始专注" : "继续计时"),
+                            pomo.isRunning ? L("暂停计时", "Pause") : (pomo.phase == .idle || pomo.phase == .completed ? L("开始专注", "Start Focus") : L("继续计时", "Resume")),
                             bg: Color(hex: 0xFBBF24),
                             fg: Color(hex: 0x3B2314),
                             border: Color(hex: 0x92400E),
@@ -1303,7 +1305,7 @@ struct FocusQuickStartSheet: View {
                         }
 
                         quickActionBtn(
-                            pomo.isBreakSleepingActive ? "小憩睡觉中 💤" : "小憩睡觉（\(pomo.breakMinutes)分）",
+                            pomo.isBreakSleepingActive ? L("小憩睡觉中 💤", "Napping 💤") : L("小憩睡觉（\(pomo.breakMinutes)分）", "Nap Break (\(pomo.breakMinutes)m)"),
                             bg: pomo.isBreakSleepingActive ? Color(hex: 0x86EFAC) : cardBg,
                             fg: pomo.isBreakSleepingActive ? Color(hex: 0x14532D) : inkPrimary,
                             border: pomo.isBreakSleepingActive ? Color(hex: 0x15803D) : woodBorder,
@@ -1313,7 +1315,7 @@ struct FocusQuickStartSheet: View {
                         }
 
                         quickActionBtn(
-                            "重置",
+                            L("重置", "Reset"),
                             bg: cardBg,
                             fg: inkSecondary,
                             border: woodBorder,
@@ -1338,7 +1340,7 @@ struct FocusQuickStartSheet: View {
                                 .resizable()
                                 .frame(width: 14, height: 14)
                         }
-                        Text("暖屋白噪音")
+                        Text(L("暖屋白噪音", "Cozy Ambient Noise"))
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(inkPrimary)
                         Spacer()
@@ -1387,7 +1389,7 @@ struct FocusQuickStartSheet: View {
                         if let ico = ShopPixelAssetCache.guardianIconImage(for: "floating") {
                             Image(nsImage: ico).interpolation(.none).resizable().frame(width: 14, height: 14)
                         }
-                        Text("桌面悬浮小宠")
+                        Text(L("桌面悬浮小宠", "Floating Desktop Pet"))
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(inkPrimary)
                         Spacer()
@@ -1425,11 +1427,11 @@ struct FocusQuickStartSheet: View {
                         if let ico = ShopPixelAssetCache.guardianIconImage(for: "notch") {
                             Image(nsImage: ico).interpolation(.none).resizable().frame(width: 14, height: 14)
                         }
-                        Text("菜单栏实时活动")
+                        Text(L("菜单栏实时活动", "Menu Bar Live Activity"))
                             .font(.system(size: 12, weight: .bold))
                             .foregroundStyle(inkPrimary)
                         Spacer()
-                        Text(controller.activeMenuBarLiveActivityTag?.text ?? "紧贴宠物图标显示")
+                        Text(controller.activeMenuBarLiveActivityTag?.text ?? L("紧贴宠物图标显示", "Beside pet icon"))
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
                             .foregroundStyle(inkSecondary)
 
@@ -1456,7 +1458,7 @@ struct FocusQuickStartSheet: View {
                         if let ico = ShopPixelAssetCache.guardianIconImage(for: "shield") {
                             Image(nsImage: ico).interpolation(.none).resizable().frame(width: 13, height: 13)
                         }
-                        Text("更多守护告警设置 →")
+                        Text(L("更多守护告警设置 →", "More Guardian Settings →"))
                             .font(.system(size: 11.5, weight: .bold))
                             .foregroundStyle(inkPrimary)
                     }
@@ -1474,7 +1476,7 @@ struct FocusQuickStartSheet: View {
                 Button {
                     dismiss()
                 } label: {
-                    Text("回到暖屋")
+                    Text(L("回到暖屋", "Back to Room"))
                         .font(.system(size: 11.5, weight: .bold))
                         .foregroundStyle(Color(hex: 0x3B2314))
                         .padding(.horizontal, 14)

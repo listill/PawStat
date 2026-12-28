@@ -6,14 +6,25 @@ import PawStatCore
 import PawStatPixelScene
 
 enum MainWindowTab: String, CaseIterable, Identifiable {
-    case room = "温馨小屋"
-    case hardware = "硬件详情"
-    case petStudio = "宠物工坊"
-    case career = "宠物生涯"
-    case guardian = "守护专注"
-    case settings = "设置"
+    case room = "room"
+    case hardware = "hardware"
+    case petStudio = "petStudio"
+    case career = "career"
+    case guardian = "guardian"
+    case settings = "settings"
 
     var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .room: return L("温馨小屋", "Cozy Room")
+        case .hardware: return L("硬件详情", "Hardware")
+        case .petStudio: return L("宠物工坊", "Pet Workshop")
+        case .career: return L("宠物生涯", "Pet Career")
+        case .guardian: return L("守护专注", "Guardian & Focus")
+        case .settings: return L("设置", "Settings")
+        }
+    }
 
     var symbol: String {
         switch self {
@@ -39,12 +50,21 @@ enum MainWindowTab: String, CaseIterable, Identifiable {
 }
 
 private enum PresetSpeciesFilter: String, CaseIterable, Identifiable {
-    case all = "全部"
-    case cat = "猫系"
-    case dog = "犬系"
-    case special = "彩蛋"
+    case all = "all"
+    case cat = "cat"
+    case dog = "dog"
+    case special = "special"
 
     var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: return L("全部", "All")
+        case .cat: return L("猫系", "Cats")
+        case .dog: return L("犬系", "Dogs")
+        case .special: return L("彩蛋", "Special")
+        }
+    }
 
     func matches(_ preset: PetGenome) -> Bool {
         switch self {
@@ -142,6 +162,7 @@ private struct MainControlWindowActiveContent: View {
     }
 
     var body: some View {
+        let _ = controller.appLanguage
         VStack(spacing: 0) {
             // Top Warm Walnut & Parchment Pixel-Game Navigation Bar
             pixelTopNavigationBar
@@ -200,22 +221,25 @@ private struct MainControlWindowActiveContent: View {
             }
         }
         .alert(
-            "确认温和退出进程？",
+            L("确认温和退出进程？", "Quit Process?"),
             isPresented: Binding(
                 get: { pendingTerminateProcess != nil },
                 set: { if !$0 { pendingTerminateProcess = nil } }
             ),
             presenting: pendingTerminateProcess
         ) { target in
-            Button("取消", role: .cancel) {
+            Button(L("取消", "Cancel"), role: .cancel) {
                 pendingTerminateProcess = nil
             }
-            Button("温和退出", role: .destructive) {
+            Button(L("温和退出", "Quit"), role: .destructive) {
                 _ = controller.terminateUserProcess(pid: target.pid, name: target.label)
                 pendingTerminateProcess = nil
             }
         } message: { target in
-            Text("将向「\(target.label)」(PID \(target.pid)) 发送温和退出请求（SIGTERM），未保存的工作可能会提示保存。")
+            Text(L(
+                "将向「\(target.label)」(PID \(target.pid)) 发送温和退出请求（SIGTERM），未保存的工作可能会提示保存。",
+                "Send a gentle quit signal (SIGTERM) to \"\(target.label)\" (PID \(target.pid)). Apps may prompt to save unsaved work."
+            ))
         }
     }
 
@@ -307,7 +331,7 @@ private struct MainControlWindowActiveContent: View {
                                 .frame(width: 6, height: 6)
                             Text("\(snap.hostName) · \(controller.refreshIntervalSeconds)s")
                             Text("/").foregroundStyle(Color(hex: 0x52525B))
-                            Text(controller.ecoFps && snap.petActivityState == .idle ? "15fps 节能" : "30fps 流畅")
+                            Text(controller.ecoFps && snap.petActivityState == .idle ? L("15fps 节能", "15fps Eco") : L("30fps 流畅", "30fps Smooth"))
                         }
                         .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(Color(hex: 0xE4E4E7))
@@ -340,9 +364,9 @@ private struct MainControlWindowActiveContent: View {
 
                                 Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 14)
 
-                                roomLifeMicroStat(label: "亲密", value: life.bond / 100.0, color: Color(hex: 0xF472B6))
-                                roomLifeMicroStat(label: "心情", value: life.mood / 100.0, color: Color(hex: 0x10B981))
-                                roomLifeMicroStat(label: "专注", value: life.focus / 100.0, color: Color(hex: 0x38BDF8))
+                                roomLifeMicroStat(label: L("亲密", "Bond"), value: life.bond / 100.0, color: Color(hex: 0xF472B6))
+                                roomLifeMicroStat(label: L("心情", "Mood"), value: life.mood / 100.0, color: Color(hex: 0x10B981))
+                                roomLifeMicroStat(label: L("专注", "Focus"), value: life.focus / 100.0, color: Color(hex: 0x38BDF8))
 
                                 Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 14)
 
@@ -365,11 +389,11 @@ private struct MainControlWindowActiveContent: View {
                         }
                         .buttonStyle(.plain)
 
-                        floatingRoomButton("周报", active: false) {
+                        floatingRoomButton(L("周报", "Report"), active: false) {
                             showWeeklyReportSheet = true
                         }
 
-                        floatingRoomButton("纯净", active: purePetMode) {
+                        floatingRoomButton(L("纯净", "Zen"), active: purePetMode) {
                             purePetMode.toggle()
                         }
 
@@ -379,7 +403,7 @@ private struct MainControlWindowActiveContent: View {
                             HStack(spacing: 5) {
                                 Image(systemName: "chart.xyaxis.line")
                                     .font(.system(size: 11))
-                                Text("硬件详情")
+                                Text(L("硬件详情", "Hardware"))
                                     .font(.system(size: 11.5, weight: .medium))
                             }
                             .foregroundStyle(Color(hex: 0xE4E4E7))
@@ -412,7 +436,7 @@ private struct MainControlWindowActiveContent: View {
                                     }
                                 }
                                 if unlockedThemes.count < RoomTheme.allCases.count {
-                                    roomFloatingSegmentPill("+商店", active: false) {
+                                    roomFloatingSegmentPill(L("+商店", "+Shop"), active: false) {
                                         careerSubTab = .shopAndTheme
                                         selectedTab = .career
                                     }
@@ -423,14 +447,14 @@ private struct MainControlWindowActiveContent: View {
                             .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
 
-                            // Weather Quick Pills (晴 / 雨 / 雪)
+                            // Weather Quick Pills
                             HStack(spacing: 2) {
                                 ForEach(RoomWeather.allCases) { w in
                                     let active = room.weather == w
                                     let shortTitle: String = switch w {
-                                    case .clear: "晴"
-                                    case .rain: "雨"
-                                    case .snow: "雪"
+                                    case .clear: L("晴", "Clear")
+                                    case .rain: L("雨", "Rain")
+                                    case .snow: L("雪", "Snow")
                                     }
                                     roomFloatingSegmentPill(shortTitle, active: active) {
                                         controller.setRoomWeather(w)
@@ -442,16 +466,16 @@ private struct MainControlWindowActiveContent: View {
                             .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
 
-                            // Sky Quick Pills (自动 / 晨 / 午 / 霞 / 夜)
+                            // Sky Quick Pills
                             HStack(spacing: 2) {
                                 ForEach(RoomSkyMode.allCases) { sky in
                                     let active = room.skyMode == sky
                                     let shortTitle: String = switch sky {
-                                    case .auto: "自动"
-                                    case .morning: "晨"
-                                    case .afternoon: "午"
-                                    case .sunset: "霞"
-                                    case .night: "夜"
+                                    case .auto: L("自动", "Auto")
+                                    case .morning: L("晨", "AM")
+                                    case .afternoon: L("午", "PM")
+                                    case .sunset: L("霞", "Dusk")
+                                    case .night: L("夜", "Night")
                                     }
                                     roomFloatingSegmentPill(shortTitle, active: active) {
                                         controller.setRoomSkyMode(sky)
@@ -468,18 +492,18 @@ private struct MainControlWindowActiveContent: View {
                             // One-Click Interactive Actions
                             floatingRoomActionPill(
                                 symbol: "cup.and.saucer.fill",
-                                title: room.theme == .matchaTea ? "泡抹茶" : "泡咖啡",
+                                title: room.theme == .matchaTea ? L("泡抹茶", "Matcha") : L("泡咖啡", "Coffee"),
                                 active: room.coffeeBrewingTicks > 0
                             ) {
                                 controller.triggerBrewCoffee()
                             }
-                            floatingRoomActionPill(symbol: "soccerball", title: "扔球", active: false) {
+                            floatingRoomActionPill(symbol: "soccerball", title: L("扔球", "Ball"), active: false) {
                                 controller.triggerKickBall()
                             }
-                            floatingRoomActionPill(symbol: "wand.and.stars", title: "奇遇", active: false) {
+                            floatingRoomActionPill(symbol: "wand.and.stars", title: L("奇遇", "Event"), active: false) {
                                 controller.triggerRandomEventSurprise()
                             }
-                            floatingRoomActionPill(symbol: "sparkles", title: "换动作", active: false) {
+                            floatingRoomActionPill(symbol: "sparkles", title: L("换动作", "Action"), active: false) {
                                 controller.randomActionNonce += 1
                             }
                         }
@@ -492,7 +516,7 @@ private struct MainControlWindowActiveContent: View {
                                 Text(String(format: "%.1f W", snap.power.totalWatts))
                                     .font(.system(size: 13, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(.white)
-                                Text("今日 \(controller.todayCostFormatted)")
+                                Text(L("今日 \(controller.todayCostFormatted)", "Today \(controller.todayCostFormatted)"))
                                     .font(.system(size: 10.5, design: .monospaced))
                                     .foregroundStyle(Color(hex: 0xA1A1AA))
                             }
@@ -505,7 +529,7 @@ private struct MainControlWindowActiveContent: View {
                             }
 
                             if snap.media.isPlaying {
-                                hudPill("\(snap.media.kind == .music ? "播放" : "视频") · \(snap.media.appName)")
+                                hudPill("\(snap.media.kind == .music ? L("播放", "Playing") : L("视频", "Video")) · \(snap.media.appName)")
                             } else if let topAI = snap.activeAIApps.first {
                                 hudPill("\(topAI.displayName) · \(ByteFormatter.formatBytes(topAI.memoryBytes))")
                             }
@@ -526,10 +550,10 @@ private struct MainControlWindowActiveContent: View {
                                     }
                                     Text(
                                         controller.isPetBreakSleeping
-                                            ? "小憩 💤 \(controller.pomodoro.formattedRemaining)"
+                                            ? L("小憩 💤 \(controller.pomodoro.formattedRemaining)", "Nap 💤 \(controller.pomodoro.formattedRemaining)")
                                             : (controller.pomodoro.isFocusingActive
-                                                ? "专注 \(controller.pomodoro.formattedRemaining)"
-                                                : (controller.guardianConfig.ambientSound != .off ? controller.guardianConfig.ambientSound.displayName : "守护专注"))
+                                                ? L("专注 \(controller.pomodoro.formattedRemaining)", "Focus \(controller.pomodoro.formattedRemaining)")
+                                                : (controller.guardianConfig.ambientSound != .off ? controller.guardianConfig.ambientSound.displayName : L("守护专注", "Focus")))
                                     )
                                     .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(
@@ -569,7 +593,7 @@ private struct MainControlWindowActiveContent: View {
                         Button {
                             purePetMode = false
                         } label: {
-                            Text("退出纯净视图")
+                            Text(L("退出纯净视图", "Exit Zen View"))
                                 .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 12)
@@ -642,7 +666,7 @@ private struct MainControlWindowActiveContent: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - PAGE 2: HARDWARE DETAILS (Full 7-Domain iStat-Level Dashboard, Zero Weather/Astronomy)
+    // MARK: - PAGE 2: HARDWARE DETAILS (Full 7-Domain Hardware Dashboard)
 
     private var hardwareDetailsPage: some View {
         let snap = controller.snapshot
@@ -687,15 +711,15 @@ private struct MainControlWindowActiveContent: View {
                         Image(systemName: "clock.arrow.circlepath")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(theme.accentBlue)
-                        Text("历史趋势回溯")
+                        Text(L("历史趋势回溯", "Telemetry History"))
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(theme.textPrimary)
-                        Text("本地 30 天持久化记录 · 当前区间 \(bucketCount) 个采样点")
+                        Text(L("本地 30 天持久化记录 · 当前区间 \(bucketCount) 个采样点", "30-day local history · \(bucketCount) samples in range"))
                             .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(theme.textMuted)
                             .lineLimit(1)
                         if isLongRangeAccumulating {
-                            Text("· 持续后台记录中（已录 \(bucketCount) 桶）")
+                            Text(L("· 持续后台记录中（已录 \(bucketCount) 桶）", "· Recording in background (\(bucketCount) buckets)"))
                                 .font(.system(size: 11, design: .monospaced))
                                 .foregroundStyle(theme.accentAmber)
                                 .lineLimit(1)
@@ -757,10 +781,16 @@ private struct MainControlWindowActiveContent: View {
                         historyStatsFooter(
                             primaryLabel: "CPU",
                             primaryColor: theme.accentBlue,
-                            primaryStats: String(format: "均 %.1f%% / 峰 %.1f%%", cpuStats.avg, cpuStats.max),
+                            primaryStats: L(
+                                String(format: "均 %.1f%% / 峰 %.1f%%", cpuStats.avg, cpuStats.max),
+                                String(format: "Avg %.1f%% / Peak %.1f%%", cpuStats.avg, cpuStats.max)
+                            ),
                             secondaryLabel: "GPU",
                             secondaryColor: theme.accentGreen,
-                            secondaryStats: String(format: "均 %.1f%% / 峰 %.1f%%", gpuStats.avg, gpuStats.max),
+                            secondaryStats: L(
+                                String(format: "均 %.1f%% / 峰 %.1f%%", gpuStats.avg, gpuStats.max),
+                                String(format: "Avg %.1f%% / Peak %.1f%%", gpuStats.avg, gpuStats.max)
+                            ),
                             bucketCount: cpuStats.count,
                             isLongRangeAccumulating: isLongRangeAccumulating
                         )
@@ -768,7 +798,7 @@ private struct MainControlWindowActiveContent: View {
                         // Windows Task Manager "Logical Processors" 7×2 mini line-graph tile grid
                         VStack(alignment: .leading, spacing: 5) {
                             HStack {
-                                Text("全核实时曲线格 (\(cores.count)C)")
+                                Text(L("全核实时曲线格 (\(cores.count)C)", "Per-Core Graphs (\(cores.count)C)"))
                                     .font(.system(size: 10.5, weight: .semibold))
                                     .foregroundStyle(theme.textMuted)
                                 Spacer()
@@ -796,13 +826,13 @@ private struct MainControlWindowActiveContent: View {
                         }
                         .padding(.top, 2)
 
-                        kvLine("性能核 / 能效核", String(format: "P %.1f%% · E %.1f%%", snap.cpu.pCorePercent, snap.cpu.eCorePercent))
+                        kvLine(L("性能核 / 能效核", "P-Cores / E-Cores"), String(format: "P %.1f%% · E %.1f%%", snap.cpu.pCorePercent, snap.cpu.eCorePercent))
                         kvLine("User / System / Idle", String(format: "%.1f%% / %.1f%% / %.1f%%", snap.cpu.userPercent, snap.cpu.systemPercent, snap.cpu.idlePercent))
                         kvLine("Load Avg (1/5/15m)", String(format: "%.2f · %.2f · %.2f", snap.cpu.loadAverage1m, snap.cpu.loadAverage5m, snap.cpu.loadAverage15m))
-                        kvLine("GPU 显存 / 功耗", String(format: "%@ · %.1f W", ByteFormatter.formatBytes(snap.gpu.inUseMemoryBytes), snap.power.gpuWatts))
+                        kvLine(L("GPU 显存 / 功耗", "GPU VRAM / Power"), String(format: "%@ · %.1f W", ByteFormatter.formatBytes(snap.gpu.inUseMemoryBytes), snap.power.gpuWatts))
                     }
 
-                    sectionCard("统一内存 (\(totalMemGB) GB)", trailing: String(format: "%.1f GB (%d%%)", usedMemGB, Int(round((usedMemGB / Double(max(1, totalMemGB))) * 100))), fillHeight: true) {
+                    sectionCard(L("统一内存 (\(totalMemGB) GB)", "Unified Memory (\(totalMemGB) GB)"), trailing: String(format: "%.1f GB (%d%%)", usedMemGB, Int(round((usedMemGB / Double(max(1, totalMemGB))) * 100))), fillHeight: true) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(String(format: "%.1f", usedMemGB))
                                 .font(.system(size: 24, weight: .semibold, design: .monospaced))
@@ -830,12 +860,12 @@ private struct MainControlWindowActiveContent: View {
                         )
 
                         HStack(spacing: 12) {
-                            memLegendDot("活跃", color: theme.accentBlue)
-                            memLegendDot("联动", color: theme.accentAmber)
-                            memLegendDot("压缩", color: theme.accentComp)
+                            memLegendDot(L("活跃", "Active"), color: theme.accentBlue)
+                            memLegendDot(L("联动", "Wired"), color: theme.accentAmber)
+                            memLegendDot(L("压缩", "Compressed"), color: theme.accentComp)
                             Spacer()
                             let freeBytes = snap.memory.totalBytes > snap.memory.usedBytes ? (snap.memory.totalBytes - snap.memory.usedBytes) : 0
-                            Text("可用 \(ByteFormatter.formatBytes(freeBytes))")
+                            Text(L("可用 \(ByteFormatter.formatBytes(freeBytes))", "Free \(ByteFormatter.formatBytes(freeBytes))"))
                                 .font(.system(size: 11, design: .monospaced))
                                 .foregroundStyle(theme.textMuted)
                         }
@@ -847,23 +877,26 @@ private struct MainControlWindowActiveContent: View {
                             theme: theme,
                             height: 54,
                             timestamps: timestamps,
-                            primaryLabel: "内存",
+                            primaryLabel: L("内存", "Mem"),
                             unit: "%",
                             range: range
                         )
 
                         historyStatsFooter(
-                            primaryLabel: "内存占用(\(range.displayLabel))",
+                            primaryLabel: L("内存占用(\(range.displayLabel))", "Memory (\(range.displayLabel))"),
                             primaryColor: theme.accentBlue,
-                            primaryStats: String(format: "均值 %.1f%% · 峰值 %.1f%%", memStats.avg, memStats.max),
+                            primaryStats: L(
+                                String(format: "均值 %.1f%% · 峰值 %.1f%%", memStats.avg, memStats.max),
+                                String(format: "Avg %.1f%% · Peak %.1f%%", memStats.avg, memStats.max)
+                            ),
                             bucketCount: memStats.count,
                             isLongRangeAccumulating: isLongRangeAccumulating
                         )
 
-                        kvLine("Active (活跃)", ByteFormatter.formatBytes(snap.memory.activeBytes))
-                        kvLine("Wired (联动)", ByteFormatter.formatBytes(snap.memory.wiredBytes))
-                        kvLine("Compressed (压缩)", ByteFormatter.formatBytes(snap.memory.compressedBytes))
-                        kvLine("Swap 交换区", ByteFormatter.formatBytes(snap.memory.swapUsedBytes))
+                        kvLine(L("Active (活跃)", "Active"), ByteFormatter.formatBytes(snap.memory.activeBytes))
+                        kvLine(L("Wired (联动)", "Wired"), ByteFormatter.formatBytes(snap.memory.wiredBytes))
+                        kvLine(L("Compressed (压缩)", "Compressed"), ByteFormatter.formatBytes(snap.memory.compressedBytes))
+                        kvLine(L("Swap 交换区", "Swap Used"), ByteFormatter.formatBytes(snap.memory.swapUsedBytes))
                         kvLine("Page-in / Page-out", "\(snap.memory.pageIns) / \(snap.memory.pageOuts)")
                     }
                 }
@@ -872,7 +905,7 @@ private struct MainControlWindowActiveContent: View {
                 // Row 2: Multi-Category Hardware Sensor Deck + Interactive Fan Speed & Custom Curve Card (Equal Width & Height)
                 HStack(alignment: .top, spacing: 16) {
                     let filteredSensors = snap.sensors.filter { selectedSensorFilter.matches($0) }
-                    sectionCard("多域硬件传感器", trailing: String(format: "%.0f°C · %.1f W", snap.thermal.socCelsius, snap.power.totalWatts), fillHeight: true) {
+                    sectionCard(L("多域硬件传感器", "Hardware Sensors"), trailing: String(format: "%.0f°C · %.1f W", snap.thermal.socCelsius, snap.power.totalWatts), fillHeight: true) {
                         DualTelemetryLineChart(
                             primary: tempSeries.isEmpty ? [snap.thermal.socCelsius] : tempSeries,
                             secondary: wattSeries.isEmpty ? [snap.power.totalWatts] : wattSeries,
@@ -882,19 +915,25 @@ private struct MainControlWindowActiveContent: View {
                             theme: theme,
                             height: 52,
                             timestamps: timestamps,
-                            primaryLabel: "温度",
-                            secondaryLabel: "功耗",
+                            primaryLabel: L("温度", "Temp"),
+                            secondaryLabel: L("功耗", "Power"),
                             unit: "°C",
                             secondaryUnit: "W",
                             range: range
                         )
                         historyStatsFooter(
-                            primaryLabel: "温度",
+                            primaryLabel: L("温度", "Temp"),
                             primaryColor: theme.accentAmber,
-                            primaryStats: String(format: "均 %.0f°C/峰 %.0f°C", tempStats.avg, tempStats.max),
-                            secondaryLabel: "功耗",
+                            primaryStats: L(
+                                String(format: "均 %.0f°C/峰 %.0f°C", tempStats.avg, tempStats.max),
+                                String(format: "Avg %.0f°C / Peak %.0f°C", tempStats.avg, tempStats.max)
+                            ),
+                            secondaryLabel: L("功耗", "Power"),
                             secondaryColor: theme.accentBlue,
-                            secondaryStats: String(format: "均 %.1fW/峰 %.1fW", wattStats.avg, wattStats.max),
+                            secondaryStats: L(
+                                String(format: "均 %.1fW/峰 %.1fW", wattStats.avg, wattStats.max),
+                                String(format: "Avg %.1fW / Peak %.1fW", wattStats.avg, wattStats.max)
+                            ),
                             bucketCount: tempStats.count,
                             isLongRangeAccumulating: isLongRangeAccumulating
                         )
@@ -906,7 +945,7 @@ private struct MainControlWindowActiveContent: View {
                                 Button {
                                     selectedSensorFilter = filter
                                 } label: {
-                                    Text(filter.rawValue)
+                                    Text(filter.title)
                                         .font(.system(size: 11, weight: active ? .semibold : .medium))
                                         .foregroundStyle(active ? theme.textPrimary : theme.textSecondary)
                                         .padding(.horizontal, 10)
@@ -918,7 +957,7 @@ private struct MainControlWindowActiveContent: View {
                                 .buttonStyle(.plain)
                             }
                             Spacer(minLength: 4)
-                            Text("\(filteredSensors.count) 项")
+                            Text(L("\(filteredSensors.count) 项", "\(filteredSensors.count) items"))
                                 .font(.system(size: 10.5, design: .monospaced))
                                 .foregroundStyle(theme.textMuted)
                         }
@@ -960,12 +999,12 @@ private struct MainControlWindowActiveContent: View {
                         }
 
                         Divider().opacity(0.35)
-                        kvLine("今日预估电费", controller.todayCostFormatted, color: theme.accentAmber)
+                        kvLine(L("今日预估电费", "Est. Cost Today"), controller.todayCostFormatted, color: theme.accentAmber)
                     }
 
                     // Dedicated Interactive Fan Speed & Temperature-Curve Card
-                    sectionCard("风扇速率与温控曲线", trailing: "\(controller.fanControlState.mode.displayName) · \(Int(round(controller.activeFanTargetPercent)))%", fillHeight: true) {
-                        // Mode Switcher: 系统自动 / 手动定速 / 温控曲线
+                    sectionCard(L("风扇速率与温控曲线", "Fans & Thermal Curve"), trailing: "\(controller.fanControlState.mode.displayName) · \(Int(round(controller.activeFanTargetPercent)))%", fillHeight: true) {
+                        // Mode Switcher
                         HStack(spacing: 4) {
                             ForEach(FanControlMode.allCases) { mode in
                                 let active = controller.fanControlState.mode == mode
@@ -992,7 +1031,7 @@ private struct MainControlWindowActiveContent: View {
                         // Per-Fan Live Readout Rows
                         if snap.fans.isEmpty {
                             HStack {
-                                Text("当前设备无内置风扇（被动静音散热）")
+                                Text(L("当前设备无内置风扇（被动静音散热）", "No built-in fan detected (passive cooling)"))
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(theme.textMuted)
                                 Spacer()
@@ -1021,7 +1060,7 @@ private struct MainControlWindowActiveContent: View {
                                                 .foregroundStyle(theme.accentGreen)
                                                 .monospacedDigit()
                                             if let target = fan.targetRpm, controller.fanControlState.mode != .auto {
-                                                Text("→ 目标 \(target)")
+                                                Text(L("→ 目标 \(target)", "→ Target \(target)"))
                                                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                                                     .foregroundStyle(theme.accentBlue)
                                                     .monospacedDigit()
@@ -1060,7 +1099,10 @@ private struct MainControlWindowActiveContent: View {
                                     height: 112,
                                     interactive: false
                                 )
-                                Text("当前由 macOS SMC 自动调度散热风扇；切换「手动定速」或「温控曲线」即可实时自定义目标转速。")
+                                Text(L(
+                                    "当前由 macOS SMC 自动调度散热风扇；切换「手动定速」或「温控曲线」即可实时自定义目标转速。",
+                                    "Fans are managed automatically by macOS SMC. Switch to Manual or Custom Curve to set target speeds."
+                                ))
                                     .font(.system(size: 11))
                                     .foregroundStyle(theme.textMuted)
                             }
@@ -1068,7 +1110,7 @@ private struct MainControlWindowActiveContent: View {
                         case .manual:
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack {
-                                    Text("手动定速目标")
+                                    Text(L("手动定速目标", "Manual Target"))
                                         .font(.system(size: 12, weight: .medium))
                                         .foregroundStyle(theme.textSecondary)
                                     Spacer()
@@ -1089,9 +1131,9 @@ private struct MainControlWindowActiveContent: View {
                                 .tint(theme.accentBlue)
 
                                 HStack(spacing: 8) {
-                                    fanManualPresetPill("静音 25%", pct: 25)
-                                    fanManualPresetPill("均衡 55%", pct: 55)
-                                    fanManualPresetPill("满速 100%", pct: 100)
+                                    fanManualPresetPill(L("静音 25%", "Quiet 25%"), pct: 25)
+                                    fanManualPresetPill(L("均衡 55%", "Balanced 55%"), pct: 55)
+                                    fanManualPresetPill(L("满速 100%", "Max 100%"), pct: 100)
                                 }
                             }
                             .padding(10)
@@ -1103,7 +1145,7 @@ private struct MainControlWindowActiveContent: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 // Curve Preset Pills
                                 HStack(spacing: 6) {
-                                    Text("曲线预设")
+                                    Text(L("曲线预设", "Presets"))
                                         .font(.system(size: 11, weight: .medium))
                                         .foregroundStyle(theme.textMuted)
                                     Spacer()
@@ -1177,7 +1219,7 @@ private struct MainControlWindowActiveContent: View {
                                 Button {
                                     controller.uninstallFanHelper()
                                 } label: {
-                                    Text(uninstalling ? "卸载中..." : "卸载 Helper")
+                                    Text(uninstalling ? L("卸载中...", "Removing...") : L("卸载 Helper", "Uninstall Helper"))
                                         .font(.system(size: 10, weight: .medium))
                                         .foregroundStyle(theme.textMuted)
                                         .padding(.horizontal, 7)
@@ -1193,17 +1235,20 @@ private struct MainControlWindowActiveContent: View {
                         } else {
                             HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("需要安装 PawStat Fan Helper 以实时调节风扇转速")
+                                    Text(L("需要安装 PawStat Fan Helper 以实时调节风扇转速", "Install PawStat Fan Helper to Control Fan Speed"))
                                         .font(.system(size: 11.5, weight: .semibold))
                                         .foregroundStyle(theme.textPrimary)
-                                    Text(controller.fanHelperNotice ?? "可选组件，不影响其他监控；仅用于写入 AppleSMC，退出 30 秒自动恢复系统温控")
+                                    Text(controller.fanHelperNotice ?? L(
+                                        "可选组件，不影响其他监控；仅用于写入 AppleSMC，退出 30 秒自动恢复系统温控",
+                                        "Optional — only writes AppleSMC speeds and auto-restores system control 30s after quit"
+                                    ))
                                         .font(.system(size: 10.5))
                                         .foregroundStyle(controller.fanHelperNotice != nil ? theme.accentAmber : theme.textMuted)
                                         .lineLimit(2)
                                 }
                                 Spacer(minLength: 6)
                                 let busy = controller.fanHelperStatus == .installing
-                                windowPill(busy ? "安装中..." : "安装 Helper", active: true) {
+                                windowPill(busy ? L("安装中...", "Installing...") : L("安装 Helper", "Install Helper"), active: true) {
                                     if !busy {
                                         controller.installFanHelper()
                                     }
@@ -1227,7 +1272,7 @@ private struct MainControlWindowActiveContent: View {
 
                 // Row 3: Battery & Bluetooth Power + Network & Disks (Strictly Equal Width & Height)
                 HStack(alignment: .top, spacing: 16) {
-                    sectionCard("电池与外设电源", trailing: snap.battery.map { "\($0.chargePercent)%" } ?? "AC 供电", fillHeight: true) {
+                    sectionCard(L("电池与外设电源", "Battery & Peripherals"), trailing: snap.battery.map { "\($0.chargePercent)%" } ?? L("AC 供电", "AC Power"), fillHeight: true) {
                         if let bat = snap.battery {
                             let batSeries = controller.historySeries(for: range, metric: \.batteryPercent)
                             let batStats = controller.historySummary(for: range, metric: \.batteryPercent)
@@ -1238,28 +1283,35 @@ private struct MainControlWindowActiveContent: View {
                                 theme: theme,
                                 height: 48,
                                 timestamps: timestamps,
-                                primaryLabel: "电量",
+                                primaryLabel: L("电量", "Bat"),
                                 unit: "%",
                                 range: range
                             )
                             historyStatsFooter(
-                                primaryLabel: "电量",
+                                primaryLabel: L("电量", "Battery"),
                                 primaryColor: theme.accentGreen,
-                                primaryStats: String(format: "均 %.0f%% / 峰 %.0f%%", batStats.avg, batStats.max),
+                                primaryStats: L(
+                                    String(format: "均 %.0f%% / 峰 %.0f%%", batStats.avg, batStats.max),
+                                    String(format: "Avg %.0f%% / Peak %.0f%%", batStats.avg, batStats.max)
+                                ),
                                 bucketCount: batStats.count,
                                 isLongRangeAccumulating: isLongRangeAccumulating
                             )
-                            kvLine("充电状态", bat.isCharging ? "充电中" : (bat.isPluggedIn ? "已接通电源" : "电池放电中"), color: bat.isCharging ? theme.accentGreen : nil)
-                            kvLine("充放电功率", String(format: "%.1f W", bat.wattage))
+                            kvLine(
+                                L("充电状态", "Charging State"),
+                                bat.isCharging ? L("充电中", "Charging") : (bat.isPluggedIn ? L("已接通电源", "Plugged In") : L("电池放电中", "Discharging")),
+                                color: bat.isCharging ? theme.accentGreen : nil
+                            )
+                            kvLine(L("充放电功率", "Battery Power"), String(format: "%.1f W", bat.wattage))
                             if let mins = bat.timeRemainingMinutes {
-                                kvLine("预计剩余时间", "\(mins / 60) 小时 \(mins % 60) 分")
+                                kvLine(L("预计剩余时间", "Time Remaining"), L("\(mins / 60) 小时 \(mins % 60) 分", "\(mins / 60)h \(mins % 60)m"))
                             }
-                            kvLine("电池健康 / 循环", "\(bat.healthPercent)% · \(bat.cycleCount) 次")
+                            kvLine(L("电池健康 / 循环", "Health / Cycles"), L("\(bat.healthPercent)% · \(bat.cycleCount) 次", "\(bat.healthPercent)% · \(bat.cycleCount) cycles"))
                             if let adapter = bat.adapterWatts {
-                                kvLine("外接电源功率", "\(adapter) W")
+                                kvLine(L("外接电源功率", "Adapter Power"), "\(adapter) W")
                             }
                             if let batTemp = bat.temperatureCelsius {
-                                kvLine("电池温度", String(format: "%.1f °C", batTemp))
+                                kvLine(L("电池温度", "Battery Temp"), String(format: "%.1f °C", batTemp))
                             }
                         } else {
                             DualTelemetryLineChart(
@@ -1269,27 +1321,30 @@ private struct MainControlWindowActiveContent: View {
                                 theme: theme,
                                 height: 48,
                                 timestamps: timestamps,
-                                primaryLabel: "功耗",
+                                primaryLabel: L("功耗", "Power"),
                                 unit: "W",
                                 range: range
                             )
                             historyStatsFooter(
-                                primaryLabel: "AC 功耗",
+                                primaryLabel: L("AC 功耗", "AC Power"),
                                 primaryColor: theme.accentAmber,
-                                primaryStats: String(format: "均 %.1fW / 峰 %.1fW", wattStats.avg, wattStats.max),
+                                primaryStats: L(
+                                    String(format: "均 %.1fW / 峰 %.1fW", wattStats.avg, wattStats.max),
+                                    String(format: "Avg %.1fW / Peak %.1fW", wattStats.avg, wattStats.max)
+                                ),
                                 bucketCount: wattStats.count,
                                 isLongRangeAccumulating: isLongRangeAccumulating
                             )
-                            kvLine("供电方式", "桌面主机 (常亮 AC)")
+                            kvLine(L("供电方式", "Power Source"), L("桌面主机 (常亮 AC)", "Desktop Mac (AC Power)"))
                         }
                         if !snap.bluetoothDevices.isEmpty {
                             Divider().opacity(0.4)
                             HStack(spacing: 6) {
-                                Text("蓝牙外设")
+                                Text(L("蓝牙外设", "Bluetooth Devices"))
                                     .font(.system(size: 11, weight: .semibold))
                                     .foregroundStyle(theme.textMuted)
                                 Spacer()
-                                Text("\(snap.bluetoothDevices.count) 台已连接")
+                                Text(L("\(snap.bluetoothDevices.count) 台已连接", "\(snap.bluetoothDevices.count) connected"))
                                     .font(.system(size: 10, design: .monospaced))
                                     .foregroundStyle(theme.textMuted)
                             }
@@ -1301,7 +1356,7 @@ private struct MainControlWindowActiveContent: View {
                         }
                     }
 
-                    sectionCard("网络与磁盘存储", trailing: snap.network.activeInterface, fillHeight: true) {
+                    sectionCard(L("网络与磁盘存储", "Network & Storage"), trailing: snap.network.activeInterface, fillHeight: true) {
                         DualTelemetryLineChart(
                             primary: rxSeries.isEmpty ? [Double(snap.network.rxBytesPerSec) / 1024.0] : rxSeries,
                             secondary: txSeries.isEmpty ? [Double(snap.network.txBytesPerSec) / 1024.0] : txSeries,
@@ -1317,24 +1372,33 @@ private struct MainControlWindowActiveContent: View {
                             range: range
                         )
                         historyStatsFooter(
-                            primaryLabel: "↓下载",
+                            primaryLabel: L("↓下载", "↓Rx"),
                             primaryColor: theme.accentBlue,
-                            primaryStats: "均 \(ByteFormatter.formatSpeed(UInt64(max(0, rxStats.avg * 1024.0))))/峰 \(ByteFormatter.formatSpeed(UInt64(max(0, rxStats.max * 1024.0))))",
-                            secondaryLabel: "↑上传",
+                            primaryStats: L(
+                                "均 \(ByteFormatter.formatSpeed(UInt64(max(0, rxStats.avg * 1024.0))))/峰 \(ByteFormatter.formatSpeed(UInt64(max(0, rxStats.max * 1024.0))))",
+                                "Avg \(ByteFormatter.formatSpeed(UInt64(max(0, rxStats.avg * 1024.0)))) / Peak \(ByteFormatter.formatSpeed(UInt64(max(0, rxStats.max * 1024.0))))"
+                            ),
+                            secondaryLabel: L("↑上传", "↑Tx"),
                             secondaryColor: theme.accentGreen,
-                            secondaryStats: "峰 \(ByteFormatter.formatSpeed(UInt64(max(0, txStats.max * 1024.0))))",
+                            secondaryStats: L(
+                                "峰 \(ByteFormatter.formatSpeed(UInt64(max(0, txStats.max * 1024.0))))",
+                                "Peak \(ByteFormatter.formatSpeed(UInt64(max(0, txStats.max * 1024.0))))"
+                            ),
                             bucketCount: rxStats.count,
                             isLongRangeAccumulating: isLongRangeAccumulating
                         )
-                        kvLine("实时网速", "↓\(ByteFormatter.formatSpeed(snap.network.rxBytesPerSec)) ↑\(ByteFormatter.formatSpeed(snap.network.txBytesPerSec))")
-                        kvLine("会话累计流量", "↓\(ByteFormatter.formatBytes(snap.network.totalRxBytes)) ↑\(ByteFormatter.formatBytes(snap.network.totalTxBytes))")
+                        kvLine(L("实时网速", "Throughput"), "↓\(ByteFormatter.formatSpeed(snap.network.rxBytesPerSec)) ↑\(ByteFormatter.formatSpeed(snap.network.txBytesPerSec))")
+                        kvLine(L("会话累计流量", "Session Traffic"), "↓\(ByteFormatter.formatBytes(snap.network.totalRxBytes)) ↑\(ByteFormatter.formatBytes(snap.network.totalTxBytes))")
                         kvLine("LAN IP", snap.network.lanIp)
                         if let ts = snap.network.tailscaleIp {
                             kvLine("Tailscale IP", ts, color: theme.accentBlue)
                         }
                         Divider().opacity(0.4)
                         ForEach(snap.volumes) { vol in
-                            kvLine(vol.name + (vol.isExternal ? " (外接)" : ""), "余 \(ByteFormatter.formatBytes(vol.freeBytes)) / \(ByteFormatter.formatBytes(vol.totalBytes))")
+                            kvLine(
+                                vol.name + (vol.isExternal ? L(" (外接)", " (Ext)") : ""),
+                                L("余 \(ByteFormatter.formatBytes(vol.freeBytes)) / \(ByteFormatter.formatBytes(vol.totalBytes))", "\(ByteFormatter.formatBytes(vol.freeBytes)) free / \(ByteFormatter.formatBytes(vol.totalBytes))")
+                            )
                         }
                     }
                 }
@@ -1345,7 +1409,13 @@ private struct MainControlWindowActiveContent: View {
                 let maxProcCpu = max(100.0, displayedProcs.map(\.cpuPercent).max() ?? 100.0)
                 let maxProcMem = max(Double(snap.memory.totalBytes) * 0.25, Double(displayedProcs.map(\.memoryBytes).max() ?? 1))
 
-                sectionCard("进程与 AI 监控", trailing: "显示 \(displayedProcs.count) / 共 \(snap.topProcesses.count) · 在线 \(ByteFormatter.formatUptime(snap.uptimeSeconds))") {
+                sectionCard(
+                    L("进程与 AI 监控", "Processes & AI Monitor"),
+                    trailing: L(
+                        "显示 \(displayedProcs.count) / 共 \(snap.topProcesses.count) · 在线 \(ByteFormatter.formatUptime(snap.uptimeSeconds))",
+                        "Showing \(displayedProcs.count) of \(snap.topProcesses.count) · Up \(ByteFormatter.formatUptime(snap.uptimeSeconds))"
+                    )
+                ) {
                     // Process Explorer Toolbar: Search + Sort + Group Toggle + Limit Pills
                     HStack(spacing: 10) {
                         // Compact Search Field
@@ -1353,7 +1423,7 @@ private struct MainControlWindowActiveContent: View {
                             Image(systemName: "magnifyingglass")
                                 .font(.system(size: 11))
                                 .foregroundStyle(theme.textMuted)
-                            TextField("搜索进程 / PID...", text: $processSearchText)
+                            TextField(L("搜索进程 / PID...", "Filter process / PID..."), text: $processSearchText)
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(theme.textPrimary)
@@ -1376,7 +1446,7 @@ private struct MainControlWindowActiveContent: View {
                         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 7).stroke(theme.borderDefault, lineWidth: 1))
 
-                        // Sort Switcher: 按内存 / 按 CPU
+                        // Sort Switcher
                         HStack(spacing: 3) {
                             ForEach(ProcessSortMode.allCases) { mode in
                                 let active = controller.processSortMode == mode
@@ -1400,14 +1470,14 @@ private struct MainControlWindowActiveContent: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderSubtle, lineWidth: 1))
 
-                        // Grouping Switcher: 按应用合并 / 逐进程
+                        // Grouping Switcher
                         HStack(spacing: 3) {
                             ForEach([true, false], id: \.self) { grouped in
                                 let active = controller.groupProcessesByApp == grouped
                                 Button {
                                     controller.groupProcessesByApp = grouped
                                 } label: {
-                                    Text(grouped ? "按应用合并" : "逐进程")
+                                    Text(grouped ? L("按应用合并", "Merge Apps") : L("逐进程", "Flat List"))
                                         .font(.system(size: 11, weight: active ? .semibold : .medium))
                                         .foregroundStyle(active ? theme.textPrimary : theme.textSecondary)
                                         .padding(.horizontal, 10)
@@ -1454,7 +1524,7 @@ private struct MainControlWindowActiveContent: View {
                     if displayedProcs.isEmpty {
                         HStack {
                             Spacer()
-                            Text("未找到匹配「\(processSearchText)」的活跃进程")
+                            Text(L("未找到匹配「\(processSearchText)」的活跃进程", "No active processes matching \"\(processSearchText)\""))
                                 .font(.system(size: 12))
                                 .foregroundStyle(theme.textMuted)
                                 .padding(.vertical, 14)
@@ -1520,17 +1590,17 @@ private struct MainControlWindowActiveContent: View {
                                         miniIconBtn("number") {
                                             controller.copyProcessPID(pid: proc.pid)
                                         }
-                                        .help("拷贝 PID \(proc.pid)")
+                                        .help(L("拷贝 PID \(proc.pid)", "Copy PID \(proc.pid)"))
 
                                         miniIconBtn("folder") {
                                             controller.revealProcessInFinder(pid: proc.pid)
                                         }
-                                        .help("在访达中定位")
+                                        .help(L("在访达中定位", "Reveal in Finder"))
 
                                         miniIconBtn("power") {
                                             pendingTerminateProcess = proc
                                         }
-                                        .help("温和退出 \(proc.label)")
+                                        .help(L("温和退出 \(proc.label)", "Quit \(proc.label)"))
                                     }
                                 }
                                 .padding(.horizontal, 12)
@@ -1602,14 +1672,14 @@ private struct MainControlWindowActiveContent: View {
                 } else {
                     Spacer(minLength: 4)
                     if !isLongRangeAccumulating {
-                        Text("\(bucketCount) 采样点")
+                        Text(L("\(bucketCount) 采样点", "\(bucketCount) pts"))
                             .font(.system(size: 9.5, design: .monospaced))
                             .foregroundStyle(theme.textMuted)
                     }
                 }
             }
             if isLongRangeAccumulating {
-                Text("持续后台记录中（已录 \(bucketCount) 桶）")
+                Text(L("持续后台记录中（已录 \(bucketCount) 桶）", "Recording in background (\(bucketCount) buckets)"))
                     .font(.system(size: 9.5, design: .monospaced))
                     .foregroundStyle(theme.textMuted)
             }
@@ -1641,13 +1711,13 @@ private struct MainControlWindowActiveContent: View {
     private var petStudioPage: some View {
         let filteredPresets = PetGenome.allPresets.filter { presetSpeciesFilter.matches($0) }
         let patternOptions: [(String, String)] = [
-            ("solid", "纯色"),
-            ("tabby_bicolor", "虎斑双色"),
-            ("bicolor", "双色"),
-            ("calico", "三花"),
-            ("tuxedo", "奶牛"),
-            ("seal_point", "暹罗"),
-            ("silver_tabby", "背纹")
+            ("solid", L("纯色", "Solid")),
+            ("tabby_bicolor", L("虎斑双色", "Tabby Bicolor")),
+            ("bicolor", L("双色", "Bicolor")),
+            ("calico", L("三花", "Calico")),
+            ("tuxedo", L("奶牛", "Tuxedo")),
+            ("seal_point", L("暹罗", "Seal Point")),
+            ("silver_tabby", L("背纹", "Back Stripes"))
         ]
 
         return ScrollView {
@@ -1657,7 +1727,7 @@ private struct MainControlWindowActiveContent: View {
                 HStack(alignment: .top, spacing: 20) {
                 // Left: Live Cozy Fitting Stage + Mini Duty Badge + 14 Presets
                 VStack(spacing: 16) {
-                    // 1. 「暖屋定妆台」 Live Full-Body Fitting Stage
+                    // 1. Live Full-Body Fitting Stage
                     VStack(spacing: 0) {
                         HStack(spacing: 8) {
                             if let pawIcon = ShopPixelAssetCache.navIconImage(for: "petStudio") {
@@ -1666,7 +1736,7 @@ private struct MainControlWindowActiveContent: View {
                                     .resizable()
                                     .frame(width: 16, height: 16)
                             }
-                            Text("暖屋定妆台")
+                            Text(L("暖屋定妆台", "Pet Fitting Stage"))
                                 .font(.system(size: 13.5, weight: .bold))
                                 .foregroundStyle(Color(hex: 0xFEF3C7))
                             Text("PET ATELIER")
@@ -1757,7 +1827,7 @@ private struct MainControlWindowActiveContent: View {
                                         .foregroundStyle(theme.isDark ? Color(hex: 0xFBBF24) : Color(hex: 0xB45309))
                                         .lineLimit(1)
                                     HStack(spacing: 7) {
-                                        studioActionButton(copiedJSON ? "已复制 ✓" : "复制造型", highlighted: copiedJSON) {
+                                        studioActionButton(copiedJSON ? L("已复制 ✓", "Copied ✓") : L("复制造型", "Copy JSON"), highlighted: copiedJSON) {
                                             if let data = try? JSONEncoder().encode(controller.genome),
                                                let str = String(data: data, encoding: .utf8) {
                                                 NSPasteboard.general.clearContents()
@@ -1766,7 +1836,7 @@ private struct MainControlWindowActiveContent: View {
                                                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedJSON = false }
                                             }
                                         }
-                                        studioActionButton("恢复默认", highlighted: false) {
+                                        studioActionButton(L("恢复默认", "Reset"), highlighted: false) {
                                             let base = PetGenome.allPresets.first(where: { $0.petId == controller.genome.petId }) ?? .orangeCat
                                             controller.resetGenomeToPreset(base)
                                         }
@@ -1788,16 +1858,16 @@ private struct MainControlWindowActiveContent: View {
                             .stroke(theme.isDark ? Color(hex: 0x6F482D) : Color(hex: 0x5A3A24), lineWidth: 1.8)
                     )
 
-                    // 2. 14 小宠图鉴预设
-                    studioCard("暖屋小宠图鉴", trailing: "\(PetGenome.allPresets.count) 位小伙伴") {
-                        // Species Filter Recessed Wood Tray (全部 / 猫系 / 犬系 / 彩蛋)
+                    // 2. 14 Pet Roster Presets
+                    studioCard(L("暖屋小宠图鉴", "Pet Presets"), trailing: L("\(PetGenome.allPresets.count) 位小伙伴", "\(PetGenome.allPresets.count) Companions")) {
+                        // Species Filter Recessed Wood Tray
                         HStack(spacing: 3.5) {
                             ForEach(PresetSpeciesFilter.allCases) { f in
                                 let active = presetSpeciesFilter == f
                                 Button {
                                     presetSpeciesFilter = f
                                 } label: {
-                                    Text(f.rawValue)
+                                    Text(f.title)
                                         .font(.system(size: 11, weight: active ? .bold : .semibold))
                                         .foregroundStyle(active ? navActiveText : navInactiveText)
                                         .frame(maxWidth: .infinity)
@@ -1895,13 +1965,13 @@ private struct MainControlWindowActiveContent: View {
 
                 // Right: Warm Parchment Pixel Editors
                 VStack(spacing: 16) {
-                    studioCard("外观与五官", trailing: controller.genome.species.displayName) {
+                    studioCard(L("外观与五官", "Appearance & Traits"), trailing: controller.genome.species.displayName) {
                         HStack {
-                            Text("宠物昵称")
+                            Text(L("宠物昵称", "Pet Name"))
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(studioInkSecondary)
                             Spacer()
-                            TextField("给小伙伴起个名字", text: $controller.genome.name)
+                            TextField(L("给小伙伴起个名字", "Name your companion"), text: $controller.genome.name)
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 12.5, weight: .semibold))
                                 .foregroundStyle(studioInkPrimary)
@@ -1917,7 +1987,7 @@ private struct MainControlWindowActiveContent: View {
                         }
 
                         HStack {
-                            Text("物种骨架")
+                            Text(L("物种骨架", "Species"))
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(studioInkSecondary)
                             Spacer()
@@ -1928,7 +1998,7 @@ private struct MainControlWindowActiveContent: View {
                         }
 
                         HStack {
-                            Text("体型比例")
+                            Text(L("体型比例", "Build"))
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(studioInkSecondary)
                             Spacer()
@@ -1939,7 +2009,7 @@ private struct MainControlWindowActiveContent: View {
                         }
 
                         HStack {
-                            Text("眼型神态")
+                            Text(L("眼型神态", "Eyes"))
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(studioInkSecondary)
                             Spacer()
@@ -1950,7 +2020,7 @@ private struct MainControlWindowActiveContent: View {
                         }
 
                         HStack {
-                            Text("耳朵形态")
+                            Text(L("耳朵形态", "Ears"))
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(studioInkSecondary)
                             Spacer()
@@ -1961,7 +2031,7 @@ private struct MainControlWindowActiveContent: View {
                         }
 
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("毛色花纹")
+                            Text(L("毛色花纹", "Coat Pattern"))
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(studioInkSecondary)
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 6)], spacing: 7) {
@@ -2001,41 +2071,44 @@ private struct MainControlWindowActiveContent: View {
                     }
 
                     // 4 Wearable Accessory Slots
-                    studioCard("暖屋衣橱", trailing: "自由搭配") {
+                    studioCard(L("暖屋衣橱", "Wardrobe"), trailing: L("自由搭配", "Mix & Match")) {
                         VStack(alignment: .leading, spacing: 11) {
                             wearableSlotRow(
-                                title: "头饰",
+                                title: L("头饰", "Headwear"),
                                 options: PetHeadwear.allCases.map { ($0, $0.displayName) },
                                 selection: $controller.genome.accessories.headwear
                             )
                             wearableSlotRow(
-                                title: "眼饰",
+                                title: L("眼饰", "Eyewear"),
                                 options: PetEyewear.allCases.map { ($0, $0.displayName) },
                                 selection: $controller.genome.accessories.eyewear
                             )
                             wearableSlotRow(
-                                title: "颈饰",
+                                title: L("颈饰", "Neckwear"),
                                 options: PetNeckwear.allCases.map { ($0, $0.displayName) },
                                 selection: $controller.genome.accessories.neckwear
                             )
                             wearableSlotRow(
-                                title: "手持道具",
+                                title: L("手持道具", "Hand Prop"),
                                 options: PetHandProp.allCases.map { ($0, $0.displayName) },
                                 selection: $controller.genome.accessories.handProp
                             )
                         }
                     }
 
-                    studioCard("毛色与小细节", trailing: "调色盘") {
+                    studioCard(L("毛色与小细节", "Colors & Markings"), trailing: L("调色盘", "Palette")) {
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
-                            studioColorChip("主毛色", hex: $controller.genome.palette.primaryFur)
-                            studioColorChip("花纹色", hex: $controller.genome.palette.secondaryFur)
-                            studioColorChip("肚皮白毛", hex: $controller.genome.palette.bellyFur)
-                            studioColorChip(controller.genome.eyeStyle == .heterochromia ? "左眼瞳色" : "瞳色", hex: $controller.genome.palette.eyes)
+                            studioColorChip(L("主毛色", "Primary Fur"), hex: $controller.genome.palette.primaryFur)
+                            studioColorChip(L("花纹色", "Pattern Fur"), hex: $controller.genome.palette.secondaryFur)
+                            studioColorChip(L("肚皮白毛", "Belly Fur"), hex: $controller.genome.palette.bellyFur)
+                            studioColorChip(
+                                controller.genome.eyeStyle == .heterochromia ? L("左眼瞳色", "Left Eye") : L("瞳色", "Eye Color"),
+                                hex: $controller.genome.palette.eyes
+                            )
                             if controller.genome.eyeStyle == .heterochromia {
-                                studioColorChip("右眼异瞳", hex: $controller.genome.palette.secondaryEye)
+                                studioColorChip(L("右眼异瞳", "Right Eye"), hex: $controller.genome.palette.secondaryEye)
                             }
-                            studioColorChip("项圈色", hex: Binding(
+                            studioColorChip(L("项圈色", "Collar"), hex: Binding(
                                 get: { controller.genome.palette.collar },
                                 set: { newHex in
                                     controller.genome.palette.collar = newHex
@@ -2044,7 +2117,7 @@ private struct MainControlWindowActiveContent: View {
                                     }
                                 }
                             ))
-                            studioColorChip("赛博墨镜", hex: Binding(
+                            studioColorChip(L("赛博墨镜", "Visor Tint"), hex: Binding(
                                 get: { controller.genome.accessories.cyberVisorColor },
                                 set: { newHex in
                                     controller.genome.accessories.cyberVisorColor = newHex
@@ -2060,14 +2133,14 @@ private struct MainControlWindowActiveContent: View {
                             .frame(height: 1)
 
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 7) {
-                            studioToggleChip("四爪白袜", isOn: $controller.genome.markings.whitePaws)
-                            studioToggleChip("白尾尖", isOn: $controller.genome.markings.whiteTailTip)
-                            studioToggleChip("额头虎斑 M 纹", isOn: $controller.genome.markings.foreheadM)
-                            studioToggleChip("可爱腮红", isOn: $controller.genome.markings.blush)
-                            studioToggleChip("像素胡须", isOn: $controller.genome.markings.whiskers)
-                            studioToggleChip("白色围脖", isOn: $controller.genome.markings.whiteScarf)
-                            studioToggleChip("背部条纹", isOn: $controller.genome.markings.backStripes)
-                            studioToggleChip("项圈小铃铛", isOn: Binding(
+                            studioToggleChip(L("四爪白袜", "White Paws"), isOn: $controller.genome.markings.whitePaws)
+                            studioToggleChip(L("白尾尖", "White Tail Tip"), isOn: $controller.genome.markings.whiteTailTip)
+                            studioToggleChip(L("额头虎斑 M 纹", "Forehead M-Mark"), isOn: $controller.genome.markings.foreheadM)
+                            studioToggleChip(L("可爱腮红", "Blush Cheeks"), isOn: $controller.genome.markings.blush)
+                            studioToggleChip(L("像素胡须", "Whiskers"), isOn: $controller.genome.markings.whiskers)
+                            studioToggleChip(L("白色围脖", "White Bib"), isOn: $controller.genome.markings.whiteScarf)
+                            studioToggleChip(L("背部条纹", "Back Stripes"), isOn: $controller.genome.markings.backStripes)
+                            studioToggleChip(L("项圈小铃铛", "Collar Bell"), isOn: Binding(
                                 get: { controller.genome.accessories.collarBell },
                                 set: { isOn in
                                     controller.genome.accessories.collarBell = isOn
@@ -2310,7 +2383,7 @@ private struct MainControlWindowActiveContent: View {
         }
     }
 
-    // MARK: - PAGE 6: SETTINGS (菜单栏与外观 · 关于)
+    // MARK: - PAGE 6: SETTINGS (Language, Menu Bar, Appearance & About)
 
     private var settingsHubPage: some View {
         menuBarAndAppearancePage
@@ -2320,26 +2393,53 @@ private struct MainControlWindowActiveContent: View {
     private var menuBarAndAppearancePage: some View {
         ScrollView {
             VStack(spacing: 16) {
+                // 0. LANGUAGE SELECTOR (Compact Swiss-matte card, live runtime switching)
+                sectionCard(L("语言 / Language", "Language"), trailing: controller.appLanguage.displayName) {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("界面语言", "Interface Language"))
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(theme.textPrimary)
+                            Text(L("立即生效，无需重启应用", "Takes effect immediately without restarting"))
+                                .font(.system(size: 11))
+                                .foregroundStyle(theme.textMuted)
+                        }
+                        Spacer(minLength: 8)
+                        pawOptionPills(
+                            options: AppLanguage.allCases.map { ($0, $0.displayName) },
+                            selection: $controller.appLanguage
+                        )
+                    }
+                }
+
                 // 1. TOP GRAPHICAL MENU BAR LIVE PREVIEW & ORDER BUILDER
-                sectionCard("顶部菜单栏图形预览与排列组合", trailing: controller.menuBarConfig.iconOnlyMode ? "仅圆角图标（防刘海）" : "已启用 \(controller.menuBarConfig.activeMenuBarItems.count) 项") {
+                sectionCard(
+                    L("顶部菜单栏图形预览与排列组合", "Menu Bar Live Preview & Layout"),
+                    trailing: controller.menuBarConfig.iconOnlyMode
+                        ? L("仅圆角图标（防刘海）", "Icon Only (Notch-Safe)")
+                        : L("已启用 \(controller.menuBarConfig.activeMenuBarItems.count) 项", "\(controller.menuBarConfig.activeMenuBarItems.count) Active")
+                ) {
                     // Preset Bar + Icon-Only Notch Protection & Live Activity Capsule Switches
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            windowPill("经典图形全显", active: !controller.menuBarConfig.iconOnlyMode && controller.menuBarConfig.activeMenuBarItems.count >= 8) {
+                            windowPill(L("经典图形全显", "Full Metrics"), active: !controller.menuBarConfig.iconOnlyMode && controller.menuBarConfig.activeMenuBarItems.count >= 8) {
                                 controller.menuBarConfig.applyPresetFull()
                             }
-                            windowPill("精简桌搭", active: !controller.menuBarConfig.iconOnlyMode && controller.menuBarConfig.activeMenuBarItems.count <= 5) {
+                            windowPill(L("精简桌搭", "Compact"), active: !controller.menuBarConfig.iconOnlyMode && controller.menuBarConfig.activeMenuBarItems.count <= 5) {
                                 controller.menuBarConfig.applyPresetCompact()
                             }
-                            windowPill("仅圆角图标（刘海屏防隐藏）", active: controller.menuBarConfig.iconOnlyMode) {
+                            windowPill(L("仅圆角图标（刘海屏防隐藏）", "Icon Only (Notch-Safe)"), active: controller.menuBarConfig.iconOnlyMode) {
                                 controller.menuBarConfig.iconOnlyMode.toggle()
                             }
-                            windowPill("显示实时活动胶囊（专注 / 音乐 / 长任务）", active: controller.guardianConfig.notchCompanionEnabled) {
+                            windowPill(L("显示实时活动胶囊（专注 / 音乐 / 长任务）", "Live Activity Pill (Focus / Music / Task)"), active: controller.guardianConfig.notchCompanionEnabled) {
                                 controller.setNotchCompanionEnabled(!controller.guardianConfig.notchCompanionEnabled)
                             }
                             Spacer()
                         }
-                        Text("拖动下方胶囊可左右排序，或点击按钮增删；关闭「实时活动胶囊」后菜单栏绝不占额外位置。")
+                        Text(L(
+                            "拖动下方胶囊可左右排序，或点击按钮增删；关闭「实时活动胶囊」后菜单栏绝不占额外位置。",
+                            "Drag pills below to reorder, or click to add/remove. Disable Live Activity Pill to keep menu bar minimal."
+                        ))
                             .font(.system(size: 11))
                             .foregroundStyle(theme.textMuted)
                     }
@@ -2366,7 +2466,7 @@ private struct MainControlWindowActiveContent: View {
                     // Active Ordered Menu Bar Items Strip (Drag-and-Drop Reorder or Left/Right/Remove)
                     if !controller.menuBarConfig.iconOnlyMode {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("当前菜单栏顺序（从左到右，可拖动排序）")
+                            Text(L("当前菜单栏顺序（从左到右，可拖动排序）", "Active Order (Left to Right — Drag to Reorder)"))
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(theme.textMuted)
 
@@ -2436,7 +2536,7 @@ private struct MainControlWindowActiveContent: View {
                             let unusedItems = MenuBarItemKind.allCases.filter { !controller.menuBarConfig.activeMenuBarItems.contains($0) }
                             if !unusedItems.isEmpty {
                                 HStack(spacing: 6) {
-                                    Text("可添加：")
+                                    Text(L("可添加：", "Add:"))
                                         .font(.system(size: 11))
                                         .foregroundStyle(theme.textMuted)
                                     ScrollView(.horizontal, showsIndicators: false) {
@@ -2474,10 +2574,14 @@ private struct MainControlWindowActiveContent: View {
                     }
                 }
 
-                // 2. TWO-COLUMN POPOVER MODULE ARRANGER (Matches Screenshot 4: Available Left <-> Active Popover Right!)
+                // 2. TWO-COLUMN POPOVER MODULE ARRANGER
                 HStack(alignment: .top, spacing: 16) {
                     // Left Column: Available Popover Modules (Click + or Drag into Right Column to Insert)
-                    sectionCard("可用弹窗模块（点击 + 或拖入右侧排序）", trailing: "\(PopoverModuleKind.allCases.count) 个模块", fillHeight: true) {
+                    sectionCard(
+                        L("可用弹窗模块（点击 + 或拖入右侧排序）", "Available Popover Modules"),
+                        trailing: L("\(PopoverModuleKind.allCases.count) 个模块", "\(PopoverModuleKind.allCases.count) Modules"),
+                        fillHeight: true
+                    ) {
                         VStack(spacing: 8) {
                             ForEach(PopoverModuleKind.allCases) { mod in
                                 let isActive = controller.menuBarConfig.activePopoverModules.contains(mod)
@@ -2504,7 +2608,7 @@ private struct MainControlWindowActiveContent: View {
                                         HStack(spacing: 4) {
                                             Image(systemName: isActive ? "checkmark" : "plus")
                                                 .font(.system(size: 10, weight: .bold))
-                                            Text(isActive ? "已启用" : "添加")
+                                            Text(isActive ? L("已启用", "Enabled") : L("添加", "Add"))
                                                 .font(.system(size: 11, weight: .medium))
                                         }
                                         .foregroundStyle(isActive ? theme.accentGreen : theme.textPrimary)
@@ -2536,7 +2640,11 @@ private struct MainControlWindowActiveContent: View {
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
 
                     // Right Column: Exact True-to-Scale Popover Width (376pt outer -> 344pt real popover card width!)
-                    sectionCard("下拉面板实时预览（1:1 实际宽度）", trailing: "拖动卡片可自由排序 · \(controller.menuBarConfig.activePopoverModules.count) 项", fillHeight: true) {
+                    sectionCard(
+                        L("下拉面板实时预览（1:1 实际宽度）", "Popover Live Preview (1:1)"),
+                        trailing: L("拖动卡片可自由排序 · \(controller.menuBarConfig.activePopoverModules.count) 项", "Drag to reorder · \(controller.menuBarConfig.activePopoverModules.count)"),
+                        fillHeight: true
+                    ) {
                         VStack(spacing: 10) {
                             ForEach(Array(controller.menuBarConfig.activePopoverModules.enumerated()), id: \.element.id) { idx, mod in
                                 let isDragging = draggingPopoverMod == mod
@@ -2550,7 +2658,7 @@ private struct MainControlWindowActiveContent: View {
                                             .foregroundStyle(theme.textSecondary)
                                             .lineLimit(1)
                                         if mod.supportsHoverDetail {
-                                            Text("历史趋势")
+                                            Text(L("历史趋势", "History"))
                                                 .font(.system(size: 9.5, design: .monospaced))
                                                 .foregroundStyle(theme.accentBlue)
                                                 .padding(.horizontal, 5)
@@ -2621,50 +2729,59 @@ private struct MainControlWindowActiveContent: View {
                 .fixedSize(horizontal: false, vertical: true)
 
                 // 3. APPEARANCE & REFRESH FREQUENCY
-                sectionCard("外观与采样刷新率", trailing: controller.themePref == .system ? "跟随系统 · \(controller.effectiveIsDark ? "深色" : "浅色")" : "\(controller.refreshIntervalSeconds)s 刷新") {
+                sectionCard(
+                    L("外观与采样刷新率", "Appearance & Refresh Rate"),
+                    trailing: controller.themePref == .system
+                        ? L("跟随系统 · \(controller.effectiveIsDark ? "深色" : "浅色")", "System · \(controller.effectiveIsDark ? "Dark" : "Light")")
+                        : L("\(controller.refreshIntervalSeconds)s 刷新", "\(controller.refreshIntervalSeconds)s Polling")
+                ) {
                     HStack(spacing: 10) {
-                        Text("界面主题")
+                        Text(L("界面主题", "Theme"))
                             .font(.system(size: 12.5, weight: .medium))
                             .foregroundStyle(theme.textSecondary)
                         Spacer()
                         pawOptionPills(
-                            options: AppThemePreference.allCases.map { ($0, $0.rawValue) },
+                            options: AppThemePreference.allCases.map { ($0, themePrefLabel($0)) },
                             selection: $controller.themePref
                         )
                     }
 
                     HStack(spacing: 10) {
-                        Text("菜单栏文字")
+                        Text(L("菜单栏文字", "Menu Bar Ink"))
                             .font(.system(size: 12.5, weight: .medium))
                             .foregroundStyle(theme.textSecondary)
                         Spacer()
                         pawOptionPills(
-                            options: MenuBarInkMode.allCases.map { ($0, $0.rawValue) },
+                            options: MenuBarInkMode.allCases.map { ($0, menuBarInkModeLabel($0)) },
                             selection: $controller.menuBarConfig.inkMode
                         )
                     }
 
                     HStack(spacing: 10) {
-                        Text("硬件采样频率")
+                        Text(L("硬件采样频率", "Polling Interval"))
                             .font(.system(size: 12.5, weight: .medium))
                             .foregroundStyle(theme.textSecondary)
                         Spacer()
                         pawOptionPills(
-                            options: [(1, "1 秒 (快)"), (2, "2 秒 (中)"), (5, "5 秒 (省电)")],
+                            options: [
+                                (1, L("1 秒 (快)", "1s (Fast)")),
+                                (2, L("2 秒 (中)", "2s (Balanced)")),
+                                (5, L("5 秒 (省电)", "5s (Eco)"))
+                            ],
                             selection: $controller.refreshIntervalSeconds
                         )
                     }
 
                     Divider().opacity(0.4)
                     VStack(spacing: 6) {
-                        pawToggleRow("小屋 22:00 暖光台灯夜景", isOn: $controller.nightMode)
-                        pawToggleRow("节能降帧（待机 12fps / 活跃 20fps）", isOn: $controller.ecoFps)
-                        pawToggleRow("防烧屏整屏微位移 (1–2px)", isOn: $controller.burnInShift)
+                        pawToggleRow(L("小屋 22:00 暖光台灯夜景", "Warm Lamp Night Mode"), isOn: $controller.nightMode)
+                        pawToggleRow(L("节能降帧（待机 12fps / 活跃 20fps）", "Eco Frame Rate (12fps Idle / 20fps Active)"), isOn: $controller.ecoFps)
+                        pawToggleRow(L("防烧屏整屏微位移 (1–2px)", "OLED Pixel Shift (1–2px)"), isOn: $controller.burnInShift)
                     }
                 }
 
                 // 4. ABOUT PAWSTAT (App Icon, Version, Developer & Website)
-                sectionCard("关于 PawStat", trailing: "v\(PawStatAboutPresenter.shortVersion) (\(PawStatAboutPresenter.buildNumber))") {
+                sectionCard(L("关于 PawStat", "About PawStat"), trailing: "v\(PawStatAboutPresenter.shortVersion) (\(PawStatAboutPresenter.buildNumber))") {
                     HStack(spacing: 14) {
                         if let icon = PawStatAboutPresenter.appIconImage(
                             genome: controller.genome,
@@ -2692,7 +2809,10 @@ private struct MainControlWindowActiveContent: View {
                             Text(PawStatAboutPresenter.appSubtitle)
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(theme.textSecondary)
-                            Text("开发者：\(PawStatAboutPresenter.developerName)  ·  \(PawStatAboutPresenter.copyright)")
+                            Text(L(
+                                "开发者：\(PawStatAboutPresenter.developerName)  ·  \(PawStatAboutPresenter.copyright)",
+                                "Developer: \(PawStatAboutPresenter.developerName)  ·  \(PawStatAboutPresenter.copyright)"
+                            ))
                                 .font(.system(size: 11, design: .monospaced))
                                 .foregroundStyle(theme.textMuted)
                         }
@@ -2703,7 +2823,7 @@ private struct MainControlWindowActiveContent: View {
                             windowPill(PawStatAboutPresenter.websiteDisplay, active: false) {
                                 NSWorkspace.shared.open(PawStatAboutPresenter.websiteURL)
                             }
-                            windowPill("关于窗口", active: true) {
+                            windowPill(L("关于窗口", "About"), active: true) {
                                 PawStatAboutPresenter.showStandardAboutPanel(
                                     genome: controller.genome,
                                     state: controller.snapshot.petActivityState
@@ -2832,7 +2952,7 @@ private struct MainControlWindowActiveContent: View {
                                 Image(systemName: tab.symbol)
                                     .font(.system(size: 11))
                             }
-                            Text(tab.rawValue)
+                            Text(tab.title)
                                 .font(.system(size: 11.5, weight: active ? .bold : .semibold))
                                 .lineLimit(1)
                                 .fixedSize(horizontal: true, vertical: false)
@@ -2876,11 +2996,11 @@ private struct MainControlWindowActiveContent: View {
 
             Spacer(minLength: 8)
 
-            // Right: Synced Warm Wood Pixel Theme Switcher Tray (跟随系统 / 浅色 / 深色)
+            // Right: Synced Warm Wood Pixel Theme Switcher Tray
             HStack(spacing: 3) {
-                themeToggleBtn("跟随系统", pref: .system)
-                themeToggleBtn("浅色", pref: .light)
-                themeToggleBtn("深色", pref: .dark)
+                themeToggleBtn(L("跟随系统", "Auto"), pref: .system)
+                themeToggleBtn(L("浅色", "Light"), pref: .light)
+                themeToggleBtn(L("深色", "Dark"), pref: .dark)
             }
             .padding(.horizontal, 3.5)
             .padding(.top, 3.5)
@@ -2917,6 +3037,22 @@ private struct MainControlWindowActiveContent: View {
                     .fill(theme.isDark ? Color(hex: 0x140C08) : Color(hex: 0x3D271B))
                     .frame(height: 2)
             }
+        }
+    }
+
+    private func themePrefLabel(_ pref: AppThemePreference) -> String {
+        switch pref {
+        case .system: return L("跟随系统", "Auto")
+        case .light: return L("浅色", "Light")
+        case .dark: return L("深色", "Dark")
+        }
+    }
+
+    private func menuBarInkModeLabel(_ mode: MenuBarInkMode) -> String {
+        switch mode {
+        case .auto: return L("跟随壁纸", "Auto")
+        case .light: return L("浅色文字", "Light")
+        case .dark: return L("深色文字", "Dark")
         }
     }
 
