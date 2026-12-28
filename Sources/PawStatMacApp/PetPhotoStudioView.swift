@@ -39,7 +39,7 @@ struct PetPhotoCustomizationSection: View {
                     Image(systemName: "lock.shield.fill")
                         .font(.system(size: 10))
                         .foregroundStyle(Color(hex: 0xE5B567))
-                    Text(L("本机离线识别 · 照片不上传不保存", "On-device only · Photos never uploaded or saved"))
+                    Text(L("本机离线识别 · 照片仅在内存中处理，不会上传或保存", "On-device only · Processed in memory, not uploaded or saved"))
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(Color(hex: 0xD6B892))
                 }

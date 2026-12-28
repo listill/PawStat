@@ -2481,8 +2481,8 @@ private struct MainControlWindowActiveContent: View {
                             Spacer()
                         }
                         Text(L(
-                            "拖动下方胶囊可左右排序，或点击按钮增删；关闭「实时活动胶囊」后菜单栏绝不占额外位置。",
-                            "Drag pills below to reorder, or click to add/remove. Disable Live Activity Pill to keep menu bar minimal."
+                            "拖动下方胶囊可左右排序，或点击按钮增删；关闭「实时活动胶囊」后不会占用菜单栏空间。",
+                            "Drag pills below to reorder, or click to add/remove. Turning off Live Activity frees up its menu bar space."
                         ))
                             .font(.system(size: 11))
                             .foregroundStyle(theme.textMuted)
@@ -2772,6 +2772,9 @@ private struct MainControlWindowActiveContent: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
 
+                // 2.5 QUICK ACTIONS UTILITY BAR CUSTOMIZER
+                popoverQuickActionsSettingsCard
+
                 // 3. APPEARANCE & REFRESH FREQUENCY
                 sectionCard(
                     L("外观与采样刷新率", "Appearance & Refresh Rate"),
@@ -2886,6 +2889,106 @@ private struct MainControlWindowActiveContent: View {
             draggingPopoverMod = nil
             draggingMenuBarItem = nil
             return false
+        }
+    }
+
+    private var popoverQuickActionsSettingsCard: some View {
+        let apps = controller.quickActionApps
+        return sectionCard(
+            L("下拉面板快捷操作栏", "Popover Quick Actions"),
+            trailing: L("共 \(apps.count) 项 · 支持自定义应用与排序", "\(apps.count) items · Customizable")
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(L(
+                    "显示在菜单栏下拉面板底部，一键打开常用系统工具或任意 Mac 应用；也可在下拉面板中右键快捷图标管理。",
+                    "Shown at the bottom of the menu bar popover to launch system utilities or any Mac app. You can also right-click icons in the popover."
+                ))
+                    .font(.system(size: 11))
+                    .foregroundStyle(theme.textMuted)
+
+                if apps.isEmpty {
+                    Text(L("当前未添加快捷应用，点击下方「添加应用」选择任意 .app。", "No quick action apps configured. Click Add App below to pick any .app."))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(theme.textSecondary)
+                        .padding(.vertical, 6)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Array(apps.enumerated()), id: \.element.id) { idx, app in
+                                HStack(spacing: 7) {
+                                    Image(nsImage: PopoverQuickUtilityLauncher.icon(for: app.path, size: 18))
+                                        .resizable()
+                                        .interpolation(.high)
+                                        .aspectRatio(contentMode: .fit)
+                                        .frame(width: 18, height: 18)
+                                    Text(app.displayName)
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .foregroundStyle(theme.textPrimary)
+                                        .lineLimit(1)
+                                    HStack(spacing: 3) {
+                                        if idx > 0 {
+                                            miniIconBtn("chevron.left") {
+                                                withAnimation(.easeInOut(duration: 0.14)) {
+                                                    controller.moveQuickActionApp(app.id, delta: -1)
+                                                }
+                                            }
+                                        }
+                                        if idx < apps.count - 1 {
+                                            miniIconBtn("chevron.right") {
+                                                withAnimation(.easeInOut(duration: 0.14)) {
+                                                    controller.moveQuickActionApp(app.id, delta: 1)
+                                                }
+                                            }
+                                        }
+                                        miniIconBtn("xmark") {
+                                            withAnimation(.easeInOut(duration: 0.14)) {
+                                                controller.removeQuickActionApp(app.id)
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 6)
+                                .background(theme.rowBg)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(theme.borderDefault, lineWidth: 1)
+                                )
+                            }
+                        }
+                        .padding(.vertical, 1)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Button {
+                        controller.pickAndAddQuickActionApps()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 10, weight: .bold))
+                            Text(L("添加应用…", "Add App…"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                        .foregroundStyle(theme.pillActiveText)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(theme.pillActiveBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .pawInteractive(cornerRadius: 7, hoverOpacity: 0.08)
+                    }
+                    .buttonStyle(.plain)
+
+                    windowPill(L("恢复默认（5 项）", "Reset Defaults"), active: false) {
+                        withAnimation(.easeInOut(duration: 0.16)) {
+                            controller.resetQuickActionApps()
+                        }
+                    }
+
+                    Spacer()
+                }
+            }
         }
     }
 

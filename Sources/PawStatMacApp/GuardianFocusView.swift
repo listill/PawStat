@@ -11,6 +11,7 @@ struct GuardianFocusView: View {
     @ObservedObject var controller: AppController
     let theme: PawTheme
     @State private var accessibilityTrusted: Bool = MediaPlaybackController.isAccessibilityTrusted
+    @State private var showAccessibilityExplainAlert: Bool = false
 
     // Custom Process Rules editor draft state
     @State private var ruleKeywordDraft: String = ""
@@ -210,29 +211,40 @@ struct GuardianFocusView: View {
                     ))
                 }
 
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(currentTag != nil ? Color(hex: currentTag!.accentHex) : Color(hex: 0x34D399))
-                        .frame(width: 7, height: 7)
-                    Text(currentTag != nil ? L("当前菜单栏展示：\(currentTag!.text)", "Showing in menu bar: \(currentTag!.text)") : L("已预置 Apple ActivityKit 跨端接口，供 iOS 伴侣联动", "ActivityKit bridge ready for future iOS companion sync."))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(inkSecondary)
-                        .lineLimit(2)
+                if let currentTag {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(Color(hex: currentTag.accentHex))
+                            .frame(width: 7, height: 7)
+                        Text(L("当前菜单栏展示：\(currentTag.text)", "Showing in menu bar: \(currentTag.text)"))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(inkSecondary)
+                            .lineLimit(2)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(cardBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(woodBorder.opacity(0.7), lineWidth: 1))
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(cardBg)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(woodBorder.opacity(0.7), lineWidth: 1))
 
                 // Reverse Music Control Accessibility Status Strip
-                HStack(spacing: 8) {
-                    Text(L("黑胶反向暂停音乐 App（辅助功能）", "Vinyl Reverse Pause for Music Apps (Accessibility)"))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(inkSecondary)
-                        .lineLimit(1)
-                    Spacer()
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("黑胶反向暂停音乐 App（可选 · 辅助功能）", "Vinyl Reverse Pause for Music Apps (Optional · Accessibility)"))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(inkPrimary)
+                            .lineLimit(1)
+                        Text(L(
+                            "仅用于向 QQ 音乐、网易云等第三方播放器发送「播放/暂停」媒体键（Apple Music / Spotify 无需此权限）；不授权不影响其他功能。",
+                            "Only sends the Play/Pause media key to third-party players (Apple Music & Spotify work without it). Safe to skip."
+                        ))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(inkSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
                     if accessibilityTrusted {
                         Text(L("已授权 ✓", "Granted ✓"))
                             .font(.system(size: 10.5, weight: .bold))
@@ -243,8 +255,7 @@ struct GuardianFocusView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
                     } else {
                         Button {
-                            MediaPlaybackController.promptAccessibilityPermission()
-                            accessibilityTrusted = MediaPlaybackController.isAccessibilityTrusted
+                            showAccessibilityExplainAlert = true
                         } label: {
                             Text(L("授权反向暂停音乐", "Grant Access"))
                                 .font(.system(size: 10.5, weight: .bold))
@@ -259,7 +270,33 @@ struct GuardianFocusView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                .alert(
+                    L("需要 macOS「辅助功能」权限（可选）", "macOS Accessibility Permission (Optional)"),
+                    isPresented: $showAccessibilityExplainAlert
+                ) {
+                    Button(L("暂不授权", "Not Now"), role: .cancel) {}
+                    Button(L("前往系统设置授权", "Open System Settings")) {
+                        MediaPlaybackController.promptAccessibilityPermission()
+                        accessibilityTrusted = MediaPlaybackController.isAccessibilityTrusted
+                        controller.showRoomToast(L(
+                            "已打开「系统设置 → 隐私与安全性 → 辅助功能」，勾选 PawStat 后自动生效",
+                            "Opened System Settings → Privacy & Security → Accessibility. Enable PawStat to activate."
+                        ))
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .seconds(1.5))
+                            accessibilityTrusted = MediaPlaybackController.isAccessibilityTrusted
+                        }
+                    }
+                } message: {
+                    Text(L(
+                        "macOS 将系统级媒体键（播放/暂停）归类在「辅助功能」权限下，因此系统提示会显示“控制你的电脑”。\n\nPawStat 仅在你点击黑胶唱机暂停 QQ 音乐、网易云等第三方播放器时发送媒体键，不会监听键盘或操作其他应用。你也可以跳过此授权，Apple Music、Spotify 与所有硬件监控功能均可正常使用。",
+                        "macOS groups system media keys (Play/Pause) under Accessibility, which is why the system prompt says \"control your computer\".\n\nPawStat only sends a Play/Pause media key when you click the vinyl player for third-party music apps and does not monitor keystrokes or control other apps. Skipping this has no effect on Apple Music, Spotify, or hardware monitoring."
+                    ))
+                }
                 .onAppear {
+                    accessibilityTrusted = MediaPlaybackController.isAccessibilityTrusted
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                     accessibilityTrusted = MediaPlaybackController.isAccessibilityTrusted
                 }
             }

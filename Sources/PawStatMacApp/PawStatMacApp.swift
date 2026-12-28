@@ -193,6 +193,54 @@ final class AppController: ObservableObject {
             refreshMenuBarStrip()
         }
     }
+    private static let quickActionsPrefKey = "app.pawstat.quickActionApps.v1"
+
+    @Published var quickActionApps: [QuickActionAppItem] = QuickActionAppItem.defaults {
+        didSet {
+            if let data = try? JSONEncoder().encode(quickActionApps) {
+                UserDefaults.standard.set(data, forKey: Self.quickActionsPrefKey)
+            }
+        }
+    }
+
+    func addQuickActionApp(path: String) {
+        let normalized = URL(fileURLWithPath: path).standardizedFileURL.path
+        guard FileManager.default.fileExists(atPath: normalized) else { return }
+        guard !quickActionApps.contains(where: { $0.path == normalized }) else { return }
+        quickActionApps.append(QuickActionAppItem(path: normalized))
+    }
+
+    func removeQuickActionApp(_ id: String) {
+        quickActionApps.removeAll { $0.id == id }
+    }
+
+    func moveQuickActionApp(_ id: String, delta: Int) {
+        guard let idx = quickActionApps.firstIndex(where: { $0.id == id }) else { return }
+        let target = idx + delta
+        guard target >= 0 && target < quickActionApps.count else { return }
+        let item = quickActionApps.remove(at: idx)
+        quickActionApps.insert(item, at: target)
+    }
+
+    func resetQuickActionApps() {
+        quickActionApps = QuickActionAppItem.defaults
+    }
+
+    func pickAndAddQuickActionApps() {
+        let panel = NSOpenPanel()
+        panel.title = L("选择要添加到快捷栏的应用", "Choose Applications for Quick Actions")
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        NSApp.activate(ignoringOtherApps: true)
+        if panel.runModal() == .OK {
+            for url in panel.urls {
+                addQuickActionApp(path: url.path)
+            }
+        }
+    }
     @Published var themePref: AppThemePreference = .system {
         didSet {
             UserDefaults.standard.set(themePref.rawValue, forKey: Self.themePrefKey)
@@ -310,6 +358,10 @@ final class AppController: ObservableObject {
         let savedInterval = UserDefaults.standard.integer(forKey: Self.refreshIntervalPrefKey)
         if savedInterval == 1 || savedInterval == 2 || savedInterval == 5 {
             self.refreshIntervalSeconds = savedInterval
+        }
+        if let savedQuickData = UserDefaults.standard.data(forKey: Self.quickActionsPrefKey),
+           let savedQuick = try? JSONDecoder().decode([QuickActionAppItem].self, from: savedQuickData) {
+            self.quickActionApps = savedQuick
         }
 
         refreshCachedIcons(force: true)
@@ -1927,10 +1979,81 @@ private final class PopoverAppearanceBridgeView: NSView {
     }
 
     func applyAppearance(to win: NSWindow) {
+        win.acceptsMouseMovedEvents = true
         let targetName: NSAppearance.Name = isDark ? .darkAqua : .aqua
         if win.appearance?.name != targetName {
             win.appearance = NSAppearance(named: targetName)
         }
+    }
+}
+
+struct QuickActionAppItem: Identifiable, Codable, Equatable, Sendable {
+    var id: String
+    var path: String
+    var customName: String?
+
+    init(id: String = UUID().uuidString, path: String, customName: String? = nil) {
+        self.id = id
+        self.path = path
+        self.customName = customName
+    }
+
+    var displayName: String {
+        if let customName, !customName.isEmpty { return customName }
+        switch path {
+        case "/System/Applications/Utilities/Activity Monitor.app":
+            return L("活动监视器", "Activity Monitor")
+        case "/System/Applications/Utilities/Console.app":
+            return L("控制台", "Console")
+        case "/System/Applications/Utilities/Terminal.app":
+            return L("终端", "Terminal")
+        case "/System/Applications/Utilities/System Information.app":
+            return L("系统信息", "System Information")
+        case "/System/Applications/System Settings.app":
+            return L("系统设置", "System Settings")
+        default:
+            let name = FileManager.default.displayName(atPath: path)
+            return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
+        }
+    }
+
+    static var defaults: [QuickActionAppItem] {
+        [
+            QuickActionAppItem(id: "builtin_activity_monitor", path: "/System/Applications/Utilities/Activity Monitor.app"),
+            QuickActionAppItem(id: "builtin_console", path: "/System/Applications/Utilities/Console.app"),
+            QuickActionAppItem(id: "builtin_terminal", path: "/System/Applications/Utilities/Terminal.app"),
+            QuickActionAppItem(id: "builtin_system_info", path: "/System/Applications/Utilities/System Information.app"),
+            QuickActionAppItem(id: "builtin_system_settings", path: "/System/Applications/System Settings.app")
+        ]
+    }
+}
+
+@MainActor
+enum PopoverQuickUtilityLauncher {
+    private static var iconCache: [String: NSImage] = [:]
+
+    static func icon(for path: String, size: CGFloat = 24) -> NSImage {
+        let key = "\(path)#\(Int(size))"
+        if let cached = iconCache[key] {
+            return cached
+        }
+        let img: NSImage
+        if FileManager.default.fileExists(atPath: path) {
+            img = NSWorkspace.shared.icon(forFile: path)
+        } else {
+            img = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil) ?? NSImage()
+        }
+        img.size = NSSize(width: size, height: size)
+        iconCache[key] = img
+        return img
+    }
+
+    static func open(path: String) {
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: path) else { return }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in }
     }
 }
 
@@ -2202,12 +2325,14 @@ private struct MenuBarPopoverActiveBody: View {
                 .overlay(alignment: .bottom) {
                     Rectangle().fill(theme.borderSubtle).frame(height: 1)
                 }
-                .onHover { hovering in
-                    if hovering {
-                        hoveredModule = nil
-                        detailPanel.scheduleHide()
+                .overlay(
+                    AlwaysActiveHoverOverlay { hovering in
+                        if hovering {
+                            hoveredModule = nil
+                            detailPanel.scheduleHide()
+                        }
                     }
-                }
+                )
             }
 
             ScrollView(.vertical, showsIndicators: false) {
@@ -2222,25 +2347,36 @@ private struct MenuBarPopoverActiveBody: View {
                             isSceneVisible: true
                         )
                         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .onHover { hovering in
-                            if hovering {
-                                hoveredModule = mod
-                                if mod.supportsHoverDetail {
-                                    detailPanel.show(module: mod, anchorWindow: anchorWindow, controller: controller)
+                        .onTapGesture {
+                            guard mod.supportsHoverDetail else { return }
+                            hoveredModule = mod
+                            detailPanel.show(module: mod, anchorWindow: anchorWindow, controller: controller)
+                        }
+                        .overlay(
+                            AlwaysActiveHoverOverlay { hovering in
+                                if hovering {
+                                    hoveredModule = mod
+                                    if mod.supportsHoverDetail {
+                                        detailPanel.show(module: mod, anchorWindow: anchorWindow, controller: controller)
+                                    } else {
+                                        detailPanel.scheduleHide()
+                                    }
                                 } else {
+                                    if hoveredModule == mod { hoveredModule = nil }
                                     detailPanel.scheduleHide()
                                 }
-                            } else {
-                                if hoveredModule == mod { hoveredModule = nil }
-                                detailPanel.scheduleHide()
                             }
-                        }
+                        )
                     }
+
+                    // Quick Launch macOS System Utilities Card (matching module card rhythm cleanly at bottom of scroll)
+                    popoverQuickActionsBar
                 }
                 .padding(12)
                 .pawThinOverlayScroll()
             }
             .frame(width: mainColWidth, height: popoverHeight - (showPinnedRoom ? pinnedRoomHeight : 0) - liveBarHeight - 44)
+            .clipped()
 
             // Clean Footer Bar
             HStack(spacing: 6) {
@@ -2294,6 +2430,84 @@ private struct MenuBarPopoverActiveBody: View {
             hoveredModule = nil
             detailPanel.hideImmediate()
         }
+    }
+
+    private var popoverQuickActionsBar: some View {
+        let items = controller.quickActionApps
+        return Group {
+            if items.isEmpty {
+                Button {
+                    detailPanel.hideImmediate()
+                    controller.pickAndAddQuickActionApps()
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus.circle")
+                            .font(.system(size: 12, weight: .medium))
+                        Text(L("添加快捷操作应用…", "Add Quick Action App…"))
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
+                    .foregroundStyle(theme.textSecondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .pawInteractive(cornerRadius: 7, hoverOpacity: 0.10)
+                }
+                .buttonStyle(.plain)
+            } else {
+                HStack(spacing: 4) {
+                    ForEach(items) { app in
+                        Button {
+                            detailPanel.hideImmediate()
+                            PopoverQuickUtilityLauncher.open(path: app.path)
+                        } label: {
+                            Image(nsImage: PopoverQuickUtilityLauncher.icon(for: app.path, size: 24))
+                                .resizable()
+                                .interpolation(.high)
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: 24, height: 24)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                .pawInteractive(cornerRadius: 7, hoverOpacity: 0.12)
+                        }
+                        .buttonStyle(.plain)
+                        .help(app.displayName)
+                        .contextMenu {
+                            Button(L("打开 \(app.displayName)", "Open \(app.displayName)")) {
+                                detailPanel.hideImmediate()
+                                PopoverQuickUtilityLauncher.open(path: app.path)
+                            }
+                            Divider()
+                            Button(L("添加应用…", "Add App…")) {
+                                detailPanel.hideImmediate()
+                                controller.pickAndAddQuickActionApps()
+                            }
+                            Button(L("移除", "Remove"), role: .destructive) {
+                                controller.removeQuickActionApp(app.id)
+                            }
+                            Button(L("恢复默认", "Reset Defaults")) {
+                                controller.resetQuickActionApps()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(5)
+        .background(theme.cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(theme.borderDefault, lineWidth: 1)
+        )
+        .overlay(
+            AlwaysActiveHoverOverlay { hovering in
+                if hovering {
+                    hoveredModule = nil
+                    detailPanel.scheduleHide()
+                }
+            }
+        )
     }
 
     private func mattePill(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {

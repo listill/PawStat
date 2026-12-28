@@ -1855,10 +1855,32 @@ struct PopoverModuleCardView: View {
 
 // MARK: - Standalone Floating Hover Detail Panel (Separate Non-Activating NSPanel to the Left of MenuBarExtra!)
 
+enum TertiaryChartMetric: String, Equatable {
+    case cpu
+    case gpu
+    case memory
+    case network
+    case sensors
+    case battery
+
+    var title: String {
+        switch self {
+        case .cpu: return "CPU"
+        case .gpu: return "GPU"
+        case .memory: return L("统一内存", "Memory")
+        case .network: return L("网络吞吐", "Network")
+        case .sensors: return L("温控与功耗", "Thermals & Power")
+        case .battery: return L("电池与功耗", "Battery & Power")
+        }
+    }
+}
+
 @MainActor
 final class HoverDetailPanelState: ObservableObject {
     @Published var module: PopoverModuleKind? = nil
     @Published var isHoveringPanel: Bool = false
+    @Published var isHoveringTertiary: Bool = false
+    @Published var activeTertiaryMetric: TertiaryChartMetric? = nil
 }
 
 private struct HoverInspectorMetrics: Equatable {
@@ -1875,55 +1897,824 @@ private struct HoverInspectorMetricsKey: PreferenceKey {
     }
 }
 
+/// Transparent AppKit tracking overlay using `.activeAlways` so hover events fire reliably
+/// inside `MenuBarExtra(.window)` and non-activating `NSPanel`s even when another app is active.
+/// Returns `nil` from `hitTest` so scrolling, clicking, and charts pass through completely untouched.
+struct AlwaysActiveHoverOverlay: NSViewRepresentable {
+    let onHover: (Bool) -> Void
+
+    func makeNSView(context: Context) -> TrackingNSView {
+        let view = TrackingNSView()
+        view.onHover = onHover
+        return view
+    }
+
+    func updateNSView(_ nsView: TrackingNSView, context: Context) {
+        nsView.onHover = onHover
+    }
+
+    final class TrackingNSView: NSView {
+        var onHover: ((Bool) -> Void)?
+        private var trackingArea: NSTrackingArea?
+        private var isInside: Bool = false
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let existing = trackingArea {
+                removeTrackingArea(existing)
+            }
+            let area = NSTrackingArea(
+                rect: .zero,
+                options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                owner: self,
+                userInfo: nil
+            )
+            addTrackingArea(area)
+            trackingArea = area
+        }
+
+        override func mouseEntered(with event: NSEvent) {
+            isInside = true
+            onHover?(true)
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            isInside = false
+            onHover?(false)
+        }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            if newWindow == nil && isInside {
+                isInside = false
+                onHover?(false)
+            }
+        }
+    }
+}
+
+/// Transparent AppKit mouse-scrub tracking overlay (`.activeAlways` + `.mouseMoved`)
+/// so chart scrubbing works seamlessly even inside non-activating Level-3 `NSPanel`s.
+struct AlwaysActiveScrubOverlay: NSViewRepresentable {
+    let onPositionChanged: (CGFloat?) -> Void
+
+    func makeNSView(context: Context) -> ScrubTrackingNSView {
+        let view = ScrubTrackingNSView()
+        view.onPositionChanged = onPositionChanged
+        return view
+    }
+
+    func updateNSView(_ nsView: ScrubTrackingNSView, context: Context) {
+        nsView.onPositionChanged = onPositionChanged
+    }
+
+    final class ScrubTrackingNSView: NSView {
+        var onPositionChanged: ((CGFloat?) -> Void)?
+        private var trackingArea: NSTrackingArea?
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            nil
+        }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let existing = trackingArea {
+                removeTrackingArea(existing)
+            }
+            let area = NSTrackingArea(
+                rect: .zero,
+                options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+                owner: self,
+                userInfo: nil
+            )
+            addTrackingArea(area)
+            trackingArea = area
+        }
+
+        private func emitNormalizedX(from event: NSEvent) {
+            let local = convert(event.locationInWindow, from: nil)
+            let w = max(1, bounds.width)
+            let ratio = min(1.0, max(0.0, local.x / w))
+            onPositionChanged?(ratio)
+        }
+
+        override func mouseEntered(with event: NSEvent) {
+            emitNormalizedX(from: event)
+        }
+
+        override func mouseMoved(with event: NSEvent) {
+            emitNormalizedX(from: event)
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            onPositionChanged?(nil)
+        }
+    }
+}
+
+/// Borderless non-activating NSPanel that preserves its exact requested screen frame
+/// so Level-2 and Level-3 panels stay pixel-aligned with the Level-1 MenuBarExtra top edge.
+private final class FloatingHoverNSPanel: NSPanel {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
+}
+
+/// Level-3 standalone floating expanded History Chart Panel positioned to the left of the Level-2 inspector.
 @MainActor
-final class HoverDetailPanelController {
-    static let panelWidth: CGFloat = 348
-    static let minPanelHeight: CGFloat = 160
-    static let maxPanelHeight: CGFloat = 678
+final class TertiaryChartPanelController {
+    static let panelWidth: CGFloat = 396
+    static let panelHeight: CGFloat = 236
 
-    let state = HoverDetailPanelState()
     private var panel: NSPanel?
-    private var hostingView: NSHostingView<FloatingHoverDetailHostView>?
+    private var hostingView: NSHostingView<TertiaryHistoryChartPanelView>?
+    private var currentMetric: TertiaryChartMetric?
     private var hideTask: Task<Void, Never>?
-    private weak var lastAnchorWindow: NSWindow?
+    private var isHoveringPanel: Bool = false
 
-    func show(module: PopoverModuleKind, anchorWindow: NSWindow?, controller: AppController) {
+    func show(
+        metric: TertiaryChartMetric,
+        anchorPanel: NSWindow?,
+        controller: AppController,
+        onHoverChange: @escaping (Bool) -> Void
+    ) {
         hideTask?.cancel()
-        if let anchorWindow { lastAnchorWindow = anchorWindow }
-        state.module = module
+        let metricChanged = (currentMetric != metric)
+        currentMetric = metric
 
-        let panel = ensurePanel(controller: controller)
+        let panel = ensurePanel()
         let targetAppearanceName: NSAppearance.Name = controller.effectiveIsDark ? .darkAqua : .aqua
         if panel.appearance?.name != targetAppearanceName {
             panel.appearance = NSAppearance(named: targetAppearanceName)
         }
-        let measured = measureFittedHeight()
-        applyFrame(height: measured, to: panel)
 
-        if !panel.isVisible {
-            panel.orderFront(nil)
+        if hostingView == nil || metricChanged {
+            let rootView = TertiaryHistoryChartPanelView(
+                metric: metric,
+                controller: controller,
+                onHoverChange: { [weak self] hovering in
+                    guard let self else { return }
+                    self.isHoveringPanel = hovering
+                    onHoverChange(hovering)
+                    if hovering {
+                        self.cancelScheduledHide()
+                    } else {
+                        self.scheduleHide(onHidden: { onHoverChange(false) })
+                    }
+                }
+            )
+            let container = NSView(frame: NSRect(x: 0, y: 0, width: Self.panelWidth, height: Self.panelHeight))
+            container.autoresizingMask = [.width, .height]
+            let hosting = NSHostingView(rootView: rootView)
+            hosting.sizingOptions = []
+            hosting.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(hosting)
+            NSLayoutConstraint.activate([
+                hosting.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                hosting.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                hosting.topAnchor.constraint(equalTo: container.topAnchor),
+                hosting.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            ])
+            panel.contentView = container
+            self.hostingView = hosting
         }
+
+        applyFrame(to: panel, anchorPanel: anchorPanel)
+        panel.orderFrontRegardless()
     }
 
-    func updateHeight(_ rawHeight: CGFloat) {
-        guard let panel, state.module != nil, rawHeight > 0 else { return }
-        let clamped = clampHeight(rawHeight)
-        if abs(panel.frame.height - clamped) >= 2 {
-            applyFrame(height: clamped, to: panel)
-        }
+    func alignToAnchor(_ anchorPanel: NSWindow?) {
+        guard let panel, panel.isVisible else { return }
+        applyFrame(to: panel, anchorPanel: anchorPanel)
     }
 
-    func scheduleHide() {
+    func scheduleHide(onHidden: (() -> Void)? = nil) {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .milliseconds(260))
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 if NSEvent.pressedMouseButtons != 0 {
+                    self.scheduleHide(onHidden: onHidden)
+                    return
+                }
+                if !self.isHoveringPanel {
+                    self.hideImmediate()
+                    onHidden?()
+                }
+            }
+        }
+    }
+
+    func cancelScheduledHide() {
+        hideTask?.cancel()
+    }
+
+    func hideImmediate() {
+        hideTask?.cancel()
+        isHoveringPanel = false
+        currentMetric = nil
+        panel?.orderOut(nil)
+        panel?.contentView = nil
+        hostingView = nil
+    }
+
+    private func applyFrame(to panel: NSPanel, anchorPanel: NSWindow?) {
+        let width = Self.panelWidth
+        let height = Self.panelHeight
+
+        if let anchor = anchorPanel, anchor.isVisible {
+            let anchorFrame = anchor.frame
+            let screenFrame = (anchor.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+            var x = anchorFrame.minX - width - 8
+            if x < screenFrame.minX + 6 {
+                // Not enough room to the left of Level-2: fall back to right edge if free, else clamp inside left edge
+                x = max(screenFrame.minX + 6, anchorFrame.minX - width + 40)
+            }
+            // Align Level-3 top edge pixel-for-pixel with Level-2 panel top edge
+            let targetTop = round(anchorFrame.maxY)
+            var y = targetTop - height
+            if y < screenFrame.minY + 8 {
+                y = screenFrame.minY + 8
+            }
+            panel.setFrame(NSRect(x: round(x), y: round(y), width: width, height: height), display: true)
+            panel.level = NSWindow.Level(rawValue: max(anchor.level.rawValue + 1, NSWindow.Level.popUpMenu.rawValue + 2))
+        } else {
+            let mouse = NSEvent.mouseLocation
+            let screenFrame = (NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main)?.visibleFrame
+                ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+            let x = max(screenFrame.minX + 8, min(screenFrame.maxX - width - 8, mouse.x - width - 20))
+            let y = max(screenFrame.minY + 8, min(screenFrame.maxY - height - 8, screenFrame.maxY - height - 10))
+            panel.setFrame(NSRect(x: round(x), y: round(y), width: width, height: height), display: true)
+            panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 2)
+        }
+        panel.invalidateShadow()
+    }
+
+    private func ensurePanel() -> NSPanel {
+        if let existing = panel { return existing }
+        let p = FloatingHoverNSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: Self.panelWidth, height: Self.panelHeight),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        p.minSize = NSSize(width: Self.panelWidth, height: Self.panelHeight)
+        p.maxSize = NSSize(width: Self.panelWidth, height: Self.panelHeight)
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.hidesOnDeactivate = false
+        p.isReleasedWhenClosed = false
+        p.acceptsMouseMovedEvents = true
+        p.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
+        p.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 2)
+        self.panel = p
+        return p
+    }
+}
+
+/// Level-3 Expanded Interactive History Graph Panel View (large scrubbable chart + floating dark timestamp tooltip + range selector).
+private struct TertiaryHistoryChartPanelView: View {
+    let metric: TertiaryChartMetric
+    @ObservedObject var controller: AppController
+    @Environment(\.colorScheme) private var systemScheme
+    let onHoverChange: (Bool) -> Void
+
+    @State private var scrubRatio: CGFloat? = nil
+
+    private var theme: PawTheme {
+        controller.resolvedTheme(systemScheme: systemScheme)
+    }
+
+    private struct SeriesBundle {
+        let primary: [Double]
+        let secondary: [Double]
+        let maxVal: Double
+        let primaryColor: Color
+        let secondaryColor: Color
+        let primaryLabel: String
+        let secondaryLabel: String
+        let unit: String
+        let secondaryUnit: String?
+        let formatAsSpeedKBps: Bool
+        let statsLine: String
+        let count: Int
+    }
+
+    private func resolveSeries() -> SeriesBundle {
+        let range = controller.selectedHistoryRange
+        let snap = controller.snapshot
+        switch metric {
+        case .cpu:
+            let p = controller.historySeries(for: range, metric: \.cpuPercent)
+            let s = controller.historySeries(for: range, metric: \.cpuSystemPercent)
+            let st = controller.historySummary(for: range, metric: \.cpuPercent)
+            return SeriesBundle(
+                primary: p.isEmpty ? [snap.cpu.totalPercent] : p,
+                secondary: s.isEmpty ? [snap.cpu.systemPercent] : s,
+                maxVal: 100,
+                primaryColor: theme.accentBlue,
+                secondaryColor: Color(hex: 0xF43F5E),
+                primaryLabel: L("总占用", "Total"),
+                secondaryLabel: L("系统", "System"),
+                unit: "%",
+                secondaryUnit: nil,
+                formatAsSpeedKBps: false,
+                statsLine: L(String(format: "均值 %.1f%% · 峰值 %.1f%%", st.avg, st.max), String(format: "Avg %.1f%% · Peak %.1f%%", st.avg, st.max)),
+                count: st.count
+            )
+        case .gpu:
+            let p = controller.historySeries(for: range, metric: \.gpuPercent)
+            let st = controller.historySummary(for: range, metric: \.gpuPercent)
+            return SeriesBundle(
+                primary: p.isEmpty ? [snap.gpu.utilizationPercent] : p,
+                secondary: [],
+                maxVal: 100,
+                primaryColor: theme.accentGreen,
+                secondaryColor: .clear,
+                primaryLabel: "GPU",
+                secondaryLabel: "",
+                unit: "%",
+                secondaryUnit: nil,
+                formatAsSpeedKBps: false,
+                statsLine: L(String(format: "均值 %.1f%% · 峰值 %.1f%%", st.avg, st.max), String(format: "Avg %.1f%% · Peak %.1f%%", st.avg, st.max)),
+                count: st.count
+            )
+        case .memory:
+            let p = controller.historySeries(for: range, metric: \.memoryPercent)
+            let st = controller.historySummary(for: range, metric: \.memoryPercent)
+            let cur = snap.memory.totalBytes > 0 ? (Double(snap.memory.usedBytes) / Double(snap.memory.totalBytes)) * 100.0 : 0
+            return SeriesBundle(
+                primary: p.isEmpty ? [cur] : p,
+                secondary: [],
+                maxVal: 100,
+                primaryColor: theme.accentBlue,
+                secondaryColor: .clear,
+                primaryLabel: L("内存", "Memory"),
+                secondaryLabel: "",
+                unit: "%",
+                secondaryUnit: nil,
+                formatAsSpeedKBps: false,
+                statsLine: L(String(format: "均值 %.1f%% · 峰值 %.1f%%", st.avg, st.max), String(format: "Avg %.1f%% · Peak %.1f%%", st.avg, st.max)),
+                count: st.count
+            )
+        case .network:
+            let rx = controller.historySeries(for: range, metric: \.netRxKBps)
+            let tx = controller.historySeries(for: range, metric: \.netTxKBps)
+            let rxSt = controller.historySummary(for: range, metric: \.netRxKBps)
+            let txSt = controller.historySummary(for: range, metric: \.netTxKBps)
+            let peak = max(32.0, max(rxSt.max, txSt.max) * 1.15)
+            let avgRx = ByteFormatter.formatSpeed(UInt64(max(0, rxSt.avg * 1024.0)))
+            let maxRx = ByteFormatter.formatSpeed(UInt64(max(0, rxSt.max * 1024.0)))
+            return SeriesBundle(
+                primary: rx.isEmpty ? [Double(snap.network.rxBytesPerSec) / 1024.0] : rx,
+                secondary: tx.isEmpty ? [Double(snap.network.txBytesPerSec) / 1024.0] : tx,
+                maxVal: peak,
+                primaryColor: theme.accentBlue,
+                secondaryColor: theme.accentGreen,
+                primaryLabel: L("下载 ↓", "Down ↓"),
+                secondaryLabel: L("上传 ↑", "Up ↑"),
+                unit: "",
+                secondaryUnit: nil,
+                formatAsSpeedKBps: true,
+                statsLine: L("↓均值 \(avgRx) · 峰值 \(maxRx)", "↓Avg \(avgRx) · Peak \(maxRx)"),
+                count: rxSt.count
+            )
+        case .sensors:
+            let t = controller.historySeries(for: range, metric: \.socCelsius)
+            let w = controller.historySeries(for: range, metric: \.totalWatts)
+            let tSt = controller.historySummary(for: range, metric: \.socCelsius)
+            let wSt = controller.historySummary(for: range, metric: \.totalWatts)
+            return SeriesBundle(
+                primary: t.isEmpty ? [snap.thermal.socCelsius] : t,
+                secondary: w.isEmpty ? [snap.power.totalWatts] : w,
+                maxVal: max(100.0, max(tSt.max, wSt.max) * 1.1),
+                primaryColor: theme.accentAmber,
+                secondaryColor: theme.accentBlue,
+                primaryLabel: L("SoC 温度", "SoC Temp"),
+                secondaryLabel: L("整机功耗", "Power"),
+                unit: "°C",
+                secondaryUnit: "W",
+                formatAsSpeedKBps: false,
+                statsLine: L(
+                    String(format: "均 %.0f°C / %.1fW · 峰 %.0f°C / %.1fW", tSt.avg, wSt.avg, tSt.max, wSt.max),
+                    String(format: "Avg %.0f°C / %.1fW · Peak %.0f°C / %.1fW", tSt.avg, wSt.avg, tSt.max, wSt.max)
+                ),
+                count: tSt.count
+            )
+        case .battery:
+            if let bat = snap.battery {
+                let p = controller.historySeries(for: range, metric: \.batteryPercent)
+                let st = controller.historySummary(for: range, metric: \.batteryPercent)
+                return SeriesBundle(
+                    primary: p.isEmpty ? [Double(bat.chargePercent)] : p,
+                    secondary: [],
+                    maxVal: 100,
+                    primaryColor: theme.accentGreen,
+                    secondaryColor: .clear,
+                    primaryLabel: L("电池电量", "Battery"),
+                    secondaryLabel: "",
+                    unit: "%",
+                    secondaryUnit: nil,
+                    formatAsSpeedKBps: false,
+                    statsLine: L(String(format: "均值 %.0f%% · 峰值 %.0f%%", st.avg, st.max), String(format: "Avg %.0f%% · Peak %.0f%%", st.avg, st.max)),
+                    count: st.count
+                )
+            } else {
+                let p = controller.historySeries(for: range, metric: \.totalWatts)
+                let st = controller.historySummary(for: range, metric: \.totalWatts)
+                return SeriesBundle(
+                    primary: p.isEmpty ? [snap.power.totalWatts] : p,
+                    secondary: [],
+                    maxVal: max(40.0, st.max * 1.2),
+                    primaryColor: theme.accentAmber,
+                    secondaryColor: .clear,
+                    primaryLabel: L("整机功耗", "Power"),
+                    secondaryLabel: "",
+                    unit: "W",
+                    secondaryUnit: nil,
+                    formatAsSpeedKBps: false,
+                    statsLine: L(String(format: "均值 %.1fW · 峰值 %.1fW", st.avg, st.max), String(format: "Avg %.1fW · Peak %.1fW", st.avg, st.max)),
+                    count: st.count
+                )
+            }
+        }
+    }
+
+    private func formatValue(_ value: Double, unit: String, formatAsSpeedKBps: Bool) -> String {
+        if formatAsSpeedKBps {
+            return ByteFormatter.formatSpeed(UInt64(max(0, value * 1024.0)))
+        }
+        if unit == "W" {
+            return String(format: "%.1fW", value)
+        }
+        return String(format: "%.0f%@", value, unit)
+    }
+
+    private func formatTimestamp(index: Int, count: Int, timestamps: [Int64], range: HistoryRange) -> String {
+        if index < timestamps.count, timestamps[index] > 0 {
+            let dt = Date(timeIntervalSince1970: TimeInterval(timestamps[index]))
+            let fmt = DateFormatter()
+            fmt.locale = PawL10n.currentLocale
+            switch range {
+            case .oneMinute, .oneHour:
+                fmt.dateFormat = "HH:mm:ss"
+            case .twentyFourHours:
+                fmt.dateFormat = "HH:mm"
+            case .sevenDays, .thirtyDays:
+                fmt.dateFormat = "MM-dd HH:mm"
+            }
+            return fmt.string(from: dt)
+        }
+        let back = max(0, count - 1 - index)
+        return back == 0 ? L("当前", "Now") : "-\(back)"
+    }
+
+    var body: some View {
+        let _ = controller.appLanguage
+        let range = controller.selectedHistoryRange
+        let bundle = resolveSeries()
+        let timestamps = controller.historyTimestamps(for: range)
+        let activeIdx: Int? = {
+            guard let ratio = scrubRatio, !bundle.primary.isEmpty else { return nil }
+            if bundle.primary.count == 1 { return 0 }
+            return min(bundle.primary.count - 1, max(0, Int(round(ratio * CGFloat(bundle.primary.count - 1)))))
+        }()
+
+        VStack(alignment: .leading, spacing: 10) {
+            // Header: Metric Title + 1M/1H/24H/7D/30D Range Switcher
+            HStack(spacing: 8) {
+                Text(metric.title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                HStack(spacing: 2) {
+                    ForEach(HistoryRange.allCases) { item in
+                        let active = controller.selectedHistoryRange == item
+                        Button {
+                            controller.selectedHistoryRange = item
+                        } label: {
+                            Text(item.displayLabel)
+                                .font(.system(size: 9.5, weight: active ? .semibold : .medium, design: .monospaced))
+                                .foregroundStyle(active ? theme.textPrimary : theme.textMuted)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 5.5)
+                                .padding(.vertical, 3)
+                                .background(active ? theme.segActiveBg : Color.clear)
+                                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                .pawInteractive(cornerRadius: 4, hoverOpacity: active ? 0.04 : 0.10)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(2)
+                .background(theme.segmentedBg)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.borderSubtle, lineWidth: 1))
+            }
+
+            // Large Interactive Bar + Line History Graph with Floating Dark Readout Card
+            GeometryReader { geo in
+                let chartW = max(1, geo.size.width)
+                let chartH = max(1, geo.size.height)
+
+                ZStack(alignment: .topLeading) {
+                    Canvas { ctx, size in
+                        let w = size.width
+                        let h = size.height
+                        let padTop: CGFloat = 8
+                        let padBot: CGFloat = 2
+                        let plotH = max(10, h - padTop - padBot)
+                        let safeMax = max(1.0, bundle.maxVal)
+
+                        // Horizontal dashed guide lines (25% / 50% / 75%)
+                        for frac in [0.25, 0.5, 0.75] {
+                            let y = padTop + plotH * CGFloat(1.0 - frac)
+                            var grid = Path()
+                            grid.move(to: CGPoint(x: 0, y: y))
+                            grid.addLine(to: CGPoint(x: w, y: y))
+                            ctx.stroke(grid, with: .color(theme.borderSubtle.opacity(0.65)), style: StrokeStyle(lineWidth: 0.7, dash: [3, 3]))
+                        }
+
+                        let count = bundle.primary.count
+                        guard count > 0 else { return }
+                        let step = count > 1 ? w / CGFloat(count) : w
+                        let barW = max(1.6, min(6.0, step * 0.72))
+
+                        for i in 0..<count {
+                            let cx = count > 1 ? (CGFloat(i) + 0.5) * step : w * 0.5
+                            let pVal = max(0, min(safeMax, bundle.primary[i]))
+                            let pH = CGFloat(pVal / safeMax) * plotH
+                            let pRect = CGRect(x: cx - barW * 0.5, y: h - padBot - pH, width: barW, height: max(1, pH))
+                            let isActive = (activeIdx == i)
+                            ctx.fill(
+                                Path(roundedRect: pRect, cornerRadius: 1),
+                                with: .color(bundle.primaryColor.opacity(isActive ? 1.0 : 0.72))
+                            )
+
+                            if !bundle.secondary.isEmpty && i < bundle.secondary.count {
+                                let sVal = max(0, min(safeMax, bundle.secondary[i]))
+                                let sH = CGFloat(sVal / safeMax) * plotH
+                                let sRect = CGRect(x: cx - barW * 0.5, y: h - padBot - sH, width: barW, height: max(1, sH))
+                                ctx.fill(
+                                    Path(roundedRect: sRect, cornerRadius: 1),
+                                    with: .color(bundle.secondaryColor.opacity(isActive ? 1.0 : 0.80))
+                                )
+                            }
+                        }
+
+                        if let idx = activeIdx {
+                            let hx = count > 1 ? (CGFloat(idx) + 0.5) * step : w * 0.5
+                            var vLine = Path()
+                            vLine.move(to: CGPoint(x: hx, y: 0))
+                            vLine.addLine(to: CGPoint(x: hx, y: h))
+                            ctx.stroke(vLine, with: .color(theme.textPrimary.opacity(0.65)), style: StrokeStyle(lineWidth: 1.0))
+                        }
+                    }
+
+                    // Floating Dark Readout Card beside Crosshair
+                    if let idx = activeIdx {
+                        let count = max(1, bundle.primary.count)
+                        let step = count > 1 ? chartW / CGFloat(count) : chartW
+                        let hx = count > 1 ? (CGFloat(idx) + 0.5) * step : chartW * 0.5
+                        let cardW: CGFloat = 122
+                        let preferLeft = (hx + 10 + cardW > chartW)
+                        let cardX = preferLeft ? max(6, hx - cardW - 10) : min(chartW - cardW - 6, hx + 10)
+                        let tsText = formatTimestamp(index: idx, count: count, timestamps: timestamps, range: range)
+                        let pStr = formatValue(bundle.primary[idx], unit: bundle.unit, formatAsSpeedKBps: bundle.formatAsSpeedKBps)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(tsText)
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.92))
+                                .frame(maxWidth: .infinity, alignment: .center)
+                            if !bundle.secondary.isEmpty && idx < bundle.secondary.count {
+                                let sStr = formatValue(bundle.secondary[idx], unit: bundle.secondaryUnit ?? bundle.unit, formatAsSpeedKBps: bundle.formatAsSpeedKBps)
+                                HStack(spacing: 5) {
+                                    Circle().fill(bundle.secondaryColor).frame(width: 6, height: 6)
+                                    Text(bundle.secondaryLabel)
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.85))
+                                    Spacer(minLength: 4)
+                                    Text(sStr)
+                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(.white)
+                                }
+                            }
+                            HStack(spacing: 5) {
+                                Circle().fill(bundle.primaryColor).frame(width: 6, height: 6)
+                                Text(bundle.primaryLabel)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.85))
+                                Spacer(minLength: 4)
+                                Text(pStr)
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 7)
+                        .frame(width: cardW)
+                        .background(Color(hex: 0x0B0C0F).opacity(0.92))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.14), lineWidth: 1))
+                        .offset(x: cardX, y: 10)
+                        .allowsHitTesting(false)
+                    }
+                }
+                .frame(width: chartW, height: chartH)
+                .overlay(
+                    AlwaysActiveScrubOverlay { ratio in
+                        scrubRatio = ratio
+                    }
+                )
+            }
+            .frame(height: 146)
+            .background(theme.rowBg)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderSubtle, lineWidth: 1))
+
+            // Footer: Live Stats Summary
+            HStack(spacing: 6) {
+                Text(bundle.statsLine)
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(L("\(bundle.count)点 · 悬停查看时刻", "\(bundle.count) pts · Hover to scrub"))
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(theme.textMuted)
+                    .lineLimit(1)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(theme.popoverBg)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(theme.borderDefault, lineWidth: 1)
+        )
+        .overlay(
+            AlwaysActiveHoverOverlay { hovering in
+                onHoverChange(hovering)
+            }
+        )
+        .preferredColorScheme(controller.effectiveColorScheme)
+    }
+}
+
+@MainActor
+final class HoverDetailPanelController {
+    static let panelWidth: CGFloat = 348
+    static let minPanelHeight: CGFloat = 160
+    static let maxPanelHeight: CGFloat = 668
+
+    let state = HoverDetailPanelState()
+    private let tertiaryController = TertiaryChartPanelController()
+    private var panel: NSPanel?
+    private var hostingView: NSHostingView<ActiveHoverDetailShellView>?
+    private var hideTask: Task<Void, Never>?
+    private weak var lastAnchorWindow: NSWindow?
+    private weak var lastController: AppController?
+
+    func show(module: PopoverModuleKind, anchorWindow: NSWindow?, controller: AppController) {
+        hideTask?.cancel()
+        lastController = controller
+        if let anchorWindow {
+            lastAnchorWindow = anchorWindow
+        } else if lastAnchorWindow == nil || lastAnchorWindow?.isVisible == false {
+            lastAnchorWindow = findVisibleMenuBarPopoverWindow()
+        }
+
+        let moduleChanged = (state.module != module)
+        state.module = module
+        if moduleChanged {
+            state.activeTertiaryMetric = nil
+            state.isHoveringTertiary = false
+            tertiaryController.hideImmediate()
+        }
+
+        let panel = ensurePanel()
+        let targetAppearanceName: NSAppearance.Name = controller.effectiveIsDark ? .darkAqua : .aqua
+        if panel.appearance?.name != targetAppearanceName {
+            panel.appearance = NSAppearance(named: targetAppearanceName)
+        }
+
+        let targetHeight = initialEstimatedHeight(for: module)
+        if hostingView == nil || moduleChanged {
+            let rootView = ActiveHoverDetailShellView(
+                state: state,
+                module: module,
+                controller: controller,
+                onHoverChange: { [weak self] hovering in
+                    guard let self else { return }
+                    self.state.isHoveringPanel = hovering
+                    if hovering {
+                        self.cancelScheduledHide()
+                    } else {
+                        self.scheduleHide()
+                    }
+                },
+                onHeightMeasured: { [weak self] height in
+                    self?.updateHeight(height)
+                },
+                onHoverTertiaryChart: { [weak self] metric in
+                    guard let self else { return }
+                    if let metric {
+                        self.showTertiaryChart(metric)
+                    } else {
+                        self.scheduleHideTertiaryChart()
+                    }
+                }
+            )
+            let container = NSView(frame: NSRect(x: 0, y: 0, width: Self.panelWidth, height: targetHeight))
+            container.autoresizingMask = [.width, .height]
+            let hosting = NSHostingView(rootView: rootView)
+            // Pin NSHostingView to a plain NSView container via Auto Layout so NSPanel resizes
+            // always keep NSHostingView.frame == NSNextStepFrame.bounds (never clipping the top edge).
+            hosting.sizingOptions = []
+            hosting.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(hosting)
+            NSLayoutConstraint.activate([
+                hosting.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                hosting.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                hosting.topAnchor.constraint(equalTo: container.topAnchor),
+                hosting.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            ])
+            panel.contentView = container
+            self.hostingView = hosting
+            applyFrame(height: targetHeight, to: panel)
+        } else {
+            applyFrame(height: panel.frame.height, to: panel)
+        }
+
+        // CRITICAL: MenuBarExtra(.window) often opens while NSApp.isActive == false (e.g. in .accessory mode
+        // or when another app is frontmost). AppKit silently ignores `orderFront(nil)` for inactive apps,
+        // so we MUST use `orderFrontRegardless()` for the 2nd-level floating detail panel to always appear.
+        panel.orderFrontRegardless()
+    }
+
+    private func showTertiaryChart(_ metric: TertiaryChartMetric) {
+        guard let controller = lastController else { return }
+        cancelScheduledHide()
+        state.activeTertiaryMetric = metric
+        tertiaryController.show(
+            metric: metric,
+            anchorPanel: panel,
+            controller: controller,
+            onHoverChange: { [weak self] hovering in
+                guard let self else { return }
+                self.state.isHoveringTertiary = hovering
+                if hovering {
+                    self.cancelScheduledHide()
+                } else {
+                    self.scheduleHide()
+                }
+            }
+        )
+    }
+
+    private func scheduleHideTertiaryChart() {
+        tertiaryController.scheduleHide { [weak self] in
+            self?.state.activeTertiaryMetric = nil
+            self?.state.isHoveringTertiary = false
+        }
+    }
+
+    func updateHeight(_ rawHeight: CGFloat) {
+        guard let activeModule = state.module, rawHeight > 0 else { return }
+        let clamped = clampHeight(rawHeight)
+        // Defer NSPanel resize outside SwiftUI's synchronous onPreferenceChange layout pass:
+        // calling panel.setFrame re-entrantly during NSHostingView.layout() leaves NSHostingView
+        // stuck at the old taller frame while NSNextStepFrame shrinks, clipping the top corners.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let panel = self.panel, self.state.module == activeModule else { return }
+            if abs(panel.frame.height - clamped) >= 2 {
+                self.applyFrame(height: clamped, to: panel)
+            }
+        }
+    }
+
+    func scheduleHide() {
+        hideTask?.cancel()
+        hideTask = Task {
+            try? await Task.sleep(for: .milliseconds(280))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                if NSEvent.pressedMouseButtons != 0 {
                     self.scheduleHide()
                     return
                 }
-                if !self.state.isHoveringPanel {
+                if !self.state.isHoveringPanel && !self.state.isHoveringTertiary {
                     self.hideImmediate()
                 }
             }
@@ -1936,123 +2727,117 @@ final class HoverDetailPanelController {
 
     func hideImmediate() {
         hideTask?.cancel()
+        tertiaryController.hideImmediate()
         state.isHoveringPanel = false
+        state.isHoveringTertiary = false
+        state.activeTertiaryMetric = nil
         state.module = nil
         panel?.orderOut(nil)
+        // Detach SwiftUI hosting tree while hidden -> 0% idle CPU & 0 stale sizing constraints
+        panel?.contentView = nil
+        hostingView = nil
     }
 
     private func clampHeight(_ height: CGFloat) -> CGFloat {
         min(Self.maxPanelHeight, max(Self.minPanelHeight, ceil(height)))
     }
 
-    private func measureFittedHeight() -> CGFloat {
-        guard let hosting = hostingView else { return 280 }
-        hosting.layoutSubtreeIfNeeded()
-        let fitted = ceil(hosting.fittingSize.height)
-        return clampHeight(fitted > 20 ? fitted : 280)
+    private func initialEstimatedHeight(for module: PopoverModuleKind) -> CGFloat {
+        switch module {
+        case .cpuHistory, .coreRings, .loadUptime, .topProcesses, .memoryRings, .sensorsFans:
+            return Self.maxPanelHeight
+        case .gpuGauges, .networkBidirectional:
+            return 480
+        case .disks, .batteryBluetooth:
+            return 360
+        case .pixelRoom:
+            return 320
+        }
+    }
+
+    private func findVisibleMenuBarPopoverWindow() -> NSWindow? {
+        NSApp.windows.first { win in
+            guard win.isVisible, win !== panel else { return false }
+            let cls = NSStringFromClass(type(of: win))
+            return cls.contains("MenuBarExtra") || cls.contains("Popover") || (abs(win.frame.width - 352) <= 24 && win.frame.height >= 400)
+        }
     }
 
     private func applyFrame(height rawHeight: CGFloat, to panel: NSPanel) {
         let width = Self.panelWidth
-        let height = clampHeight(rawHeight)
-
-        if let anchor = lastAnchorWindow {
-            let anchorFrame = anchor.frame
-            let screenFrame = (anchor.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let anchor = (lastAnchorWindow?.isVisible == true ? lastAnchorWindow : nil) ?? findVisibleMenuBarPopoverWindow()
+        if let anchor {
+            lastAnchorWindow = anchor
+            // Measure MenuBarExtra's actual visible contentView rect in screen coordinates so
+            // Level-1, Level-2, and Level-3 share the exact same top edge to 0.0pt.
+            let anchorFrame: NSRect = {
+                if let cv = anchor.contentView {
+                    return anchor.convertToScreen(cv.convert(cv.bounds, to: nil))
+                }
+                return anchor.contentRect(forFrameRect: anchor.frame)
+            }()
+            let screen = anchor.screen ?? NSScreen.main
+            let screenFrame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
 
             var x = anchorFrame.minX - width - 8
             if x < screenFrame.minX + 6 {
                 x = anchorFrame.maxX + 8
             }
-            var y = anchorFrame.maxY - height
-            if y < screenFrame.minY + 8 {
-                y = screenFrame.minY + 8
-            }
-            if y + height > screenFrame.maxY - 4 {
-                y = screenFrame.maxY - height - 4
-            }
+            let targetTop = round(anchorFrame.maxY)
+            let maxAllowedHeight = min(Self.maxPanelHeight, max(Self.minPanelHeight, floor(targetTop - screenFrame.minY - 8)))
+            let height = min(clampHeight(rawHeight), maxAllowedHeight)
+            let y = max(screenFrame.minY + 8, targetTop - height)
             panel.setFrame(NSRect(x: round(x), y: round(y), width: width, height: height), display: true)
-            panel.level = NSWindow.Level(rawValue: max(anchor.level.rawValue, NSWindow.Level.popUpMenu.rawValue))
+            panel.level = NSWindow.Level(rawValue: max(anchor.level.rawValue + 1, NSWindow.Level.popUpMenu.rawValue + 1))
+            panel.invalidateShadow()
+            tertiaryController.alignToAnchor(panel)
         } else {
-            var frame = panel.frame
-            let top = frame.maxY
-            frame.size = NSSize(width: width, height: height)
-            frame.origin.y = round(top - height)
-            panel.setFrame(frame, display: true)
+            let mouse = NSEvent.mouseLocation
+            let screenFrame = (NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main)?.visibleFrame
+                ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+            let maxAllowedHeight = min(Self.maxPanelHeight, max(Self.minPanelHeight, floor(screenFrame.height - 20)))
+            let height = min(clampHeight(rawHeight), maxAllowedHeight)
+            let x = max(screenFrame.minX + 8, min(screenFrame.maxX - width - 8, mouse.x - width - 16))
+            let y = max(screenFrame.minY + 8, screenFrame.maxY - height - 8)
+            panel.setFrame(NSRect(x: round(x), y: round(y), width: width, height: height), display: true)
+            panel.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
+            panel.invalidateShadow()
+            tertiaryController.alignToAnchor(panel)
         }
     }
 
-    private func ensurePanel(controller: AppController) -> NSPanel {
+    private func ensurePanel() -> NSPanel {
         if let existing = panel { return existing }
 
-        let p = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: Self.panelWidth, height: 280),
+        let p = FloatingHoverNSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: Self.panelWidth, height: 320),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
+        p.minSize = NSSize(width: Self.panelWidth, height: Self.minPanelHeight)
+        p.maxSize = NSSize(width: Self.panelWidth, height: Self.maxPanelHeight)
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = true
         p.hidesOnDeactivate = false
         p.isReleasedWhenClosed = false
+        p.acceptsMouseMovedEvents = true
         p.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
-        p.level = .popUpMenu
-
-        let rootView = FloatingHoverDetailHostView(
-            state: state,
-            controller: controller,
-            onHoverChange: { [weak self] hovering in
-                guard let self else { return }
-                self.state.isHoveringPanel = hovering
-                if hovering {
-                    self.cancelScheduledHide()
-                } else {
-                    self.scheduleHide()
-                }
-            },
-            onHeightMeasured: { [weak self] height in
-                self?.updateHeight(height)
-            }
-        )
-        let hosting = NSHostingView(rootView: rootView)
-        hosting.autoresizingMask = [.width, .height]
-        p.contentView = hosting
-        self.hostingView = hosting
+        p.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
         self.panel = p
         return p
     }
 }
 
-/// Lightweight host that NEVER subscribes to `AppController` while hidden (`state.module == nil`),
-/// guaranteeing 0.0% SwiftUI observation overhead when the floating hover inspector is dismissed.
-private struct FloatingHoverDetailHostView: View {
-    @ObservedObject var state: HoverDetailPanelState
-    let controller: AppController
-    let onHoverChange: (Bool) -> Void
-    let onHeightMeasured: (CGFloat) -> Void
-
-    var body: some View {
-        if let mod = state.module {
-            ActiveHoverDetailShellView(
-                module: mod,
-                controller: controller,
-                onHoverChange: onHoverChange,
-                onHeightMeasured: onHeightMeasured
-            )
-        } else {
-            Color.clear
-                .frame(width: 1, height: 1)
-        }
-    }
-}
-
 private struct ActiveHoverDetailShellView: View {
+    @ObservedObject var state: HoverDetailPanelState
     let module: PopoverModuleKind
     @ObservedObject var controller: AppController
     @Environment(\.colorScheme) private var systemScheme
     let onHoverChange: (Bool) -> Void
     let onHeightMeasured: (CGFloat) -> Void
+    let onHoverTertiaryChart: (TertiaryChartMetric?) -> Void
 
     private var theme: PawTheme {
         controller.resolvedTheme(systemScheme: systemScheme)
@@ -2065,18 +2850,23 @@ private struct ActiveHoverDetailShellView: View {
             controller: controller,
             theme: theme,
             maxPanelHeight: HoverDetailPanelController.maxPanelHeight,
-            onHeightMeasured: onHeightMeasured
+            activeTertiaryMetric: state.activeTertiaryMetric,
+            onHeightMeasured: onHeightMeasured,
+            onHoverTertiaryChart: onHoverTertiaryChart
         )
-        .frame(width: HoverDetailPanelController.panelWidth, alignment: .topLeading)
+        .id(module)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(theme.popoverBg)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(theme.borderDefault, lineWidth: 1)
         )
-        .onHover { hovering in
-            onHoverChange(hovering)
-        }
+        .overlay(
+            AlwaysActiveHoverOverlay { hovering in
+                onHoverChange(hovering)
+            }
+        )
         .preferredColorScheme(controller.effectiveColorScheme)
     }
 }
@@ -2086,25 +2876,12 @@ struct HoverDetailInspectorView: View {
     @ObservedObject var controller: AppController
     let theme: PawTheme
     var maxPanelHeight: CGFloat = HoverDetailPanelController.maxPanelHeight
+    var activeTertiaryMetric: TertiaryChartMetric? = nil
     var onHeightMeasured: ((CGFloat) -> Void)? = nil
+    var onHoverTertiaryChart: ((TertiaryChartMetric?) -> Void)? = nil
 
     @State private var metrics = HoverInspectorMetrics()
     @State private var sensorFilter: SensorCategoryFilter = .all
-
-    private var naturalHeight: CGFloat {
-        guard metrics.bodyHeight > 0 else { return 0 }
-        let headerH = metrics.headerHeight > 0 ? metrics.headerHeight : 24
-        return ceil(headerH + 10 + metrics.bodyHeight + 24)
-    }
-
-    private var needsScroll: Bool {
-        naturalHeight > maxPanelHeight
-    }
-
-    private var maxScrollBodyHeight: CGFloat {
-        let headerH = metrics.headerHeight > 0 ? metrics.headerHeight : 24
-        return max(100, maxPanelHeight - 24 - 10 - headerH)
-    }
 
     var body: some View {
         let _ = controller.appLanguage
@@ -2131,29 +2908,24 @@ struct HoverDetailInspectorView: View {
                 }
             )
 
-            if needsScroll {
-                ScrollView(.vertical, showsIndicators: false) {
-                    drilldownContent(snap)
-                        .background(bodyHeightReader)
-                        .pawThinOverlayScroll()
-                }
-                .frame(height: maxScrollBodyHeight)
-            } else {
+            ScrollView(.vertical, showsIndicators: false) {
                 drilldownContent(snap)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                     .fixedSize(horizontal: false, vertical: true)
                     .background(bodyHeightReader)
+                    .pawThinOverlayScroll()
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(12)
-        .frame(width: HoverDetailPanelController.panelWidth, alignment: .topLeading)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onPreferenceChange(HoverInspectorMetricsKey.self) { updated in
             if updated != metrics {
                 metrics = updated
             }
             if updated.bodyHeight > 0 {
-                let headerH = updated.headerHeight > 0 ? updated.headerHeight : 24
-                let total = ceil(headerH + 10 + updated.bodyHeight + 24)
+                let headerH = updated.headerHeight > 0 ? updated.headerHeight : 28
+                let total = ceil(headerH + 10 + updated.bodyHeight + 28)
                 onHeightMeasured?(total)
             }
         }
@@ -2236,10 +3008,12 @@ struct HoverDetailInspectorView: View {
         secondaryUnit: String? = nil,
         formatAsSpeedKBps: Bool = false,
         statsLine: String,
-        bucketCount: Int
+        bucketCount: Int,
+        tertiaryMetric: TertiaryChartMetric? = nil
     ) -> some View {
         let range = controller.selectedHistoryRange
         let timestamps = controller.historyTimestamps(for: range)
+        let isTertiaryActive = (tertiaryMetric != nil && activeTertiaryMetric == tertiaryMetric)
         return detailBox(L("\(title) · 过去 \(range.displayLabel)", "\(title) · Last \(range.displayLabel)")) {
             DualTelemetryLineChart(
                 primary: primary,
@@ -2276,8 +3050,33 @@ struct HoverDetailInspectorView: View {
                         .foregroundStyle(theme.textMuted)
                         .lineLimit(1)
                 }
+                if tertiaryMetric != nil {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(isTertiaryActive ? theme.accentBlue : theme.textMuted)
+                }
             }
         }
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .stroke(isTertiaryActive ? theme.accentBlue.opacity(0.65) : Color.clear, lineWidth: 1.2)
+                .allowsHitTesting(false)
+        )
+        .onTapGesture {
+            if let tertiaryMetric {
+                onHoverTertiaryChart?(tertiaryMetric)
+            }
+        }
+        .overlay(
+            AlwaysActiveHoverOverlay { hovering in
+                guard let tertiaryMetric else { return }
+                if hovering {
+                    onHoverTertiaryChart?(tertiaryMetric)
+                } else {
+                    onHoverTertiaryChart?(nil)
+                }
+            }
+        )
     }
 
     @ViewBuilder
@@ -2301,7 +3100,8 @@ struct HoverDetailInspectorView: View {
                 String(format: "均值 %.1f%% · 峰值 %.1f%%", stats.avg, stats.max),
                 String(format: "Avg %.1f%% · Peak %.1f%%", stats.avg, stats.max)
             ),
-            bucketCount: stats.count
+            bucketCount: stats.count,
+            tertiaryMetric: .cpu
         )
 
         let hoverLimit = min(15, controller.processDisplayLimit)
@@ -2337,7 +3137,8 @@ struct HoverDetailInspectorView: View {
                 String(format: "均值 %.1f%% · 峰值 %.1f%%", stats.avg, stats.max),
                 String(format: "Avg %.1f%% · Peak %.1f%%", stats.avg, stats.max)
             ),
-            bucketCount: stats.count
+            bucketCount: stats.count,
+            tertiaryMetric: .gpu
         )
 
         PopoverModuleCardView(module: .gpuGauges, controller: controller, theme: theme, isCompactPreview: false)
@@ -2371,7 +3172,8 @@ struct HoverDetailInspectorView: View {
                 String(format: "均值 %.1f%% · 峰值 %.1f%%", stats.avg, stats.max),
                 String(format: "Avg %.1f%% · Peak %.1f%%", stats.avg, stats.max)
             ),
-            bucketCount: stats.count
+            bucketCount: stats.count,
+            tertiaryMetric: .memory
         )
 
         let hoverLimit = min(15, controller.processDisplayLimit)
@@ -2439,7 +3241,8 @@ struct HoverDetailInspectorView: View {
             secondaryLabel: "↑",
             formatAsSpeedKBps: true,
             statsLine: L("↓均值 \(avgRxStr) · 峰值 \(maxRxStr)", "↓Avg \(avgRxStr) · Peak \(maxRxStr)"),
-            bucketCount: rxStats.count
+            bucketCount: rxStats.count,
+            tertiaryMetric: .network
         )
 
         detailBox(L("网络接口与地址", "Interfaces & Addresses")) {
@@ -2479,7 +3282,8 @@ struct HoverDetailInspectorView: View {
                 String(format: "均 %.0f°C/%.1fW · 峰 %.0f°C/%.1fW", tempStats.avg, wattStats.avg, tempStats.max, wattStats.max),
                 String(format: "Avg %.0f°C/%.1fW · Peak %.0f°C/%.1fW", tempStats.avg, wattStats.avg, tempStats.max, wattStats.max)
             ),
-            bucketCount: tempStats.count
+            bucketCount: tempStats.count,
+            tertiaryMetric: .sensors
         )
 
         // Multi-Fan + Quick Mode Switcher + Mini Curve Preview
@@ -2795,7 +3599,8 @@ struct HoverDetailInspectorView: View {
                     String(format: "均值 %.0f%% · 峰值 %.0f%%", stats.avg, stats.max),
                     String(format: "Avg %.0f%% · Peak %.0f%%", stats.avg, stats.max)
                 ),
-                bucketCount: stats.count
+                bucketCount: stats.count,
+                tertiaryMetric: .battery
             )
         } else {
             let wattSeries = controller.historySeries(for: range, metric: \.totalWatts)
@@ -2811,7 +3616,8 @@ struct HoverDetailInspectorView: View {
                     String(format: "均值 %.1fW · 峰值 %.1fW", stats.avg, stats.max),
                     String(format: "Avg %.1fW · Peak %.1fW", stats.avg, stats.max)
                 ),
-                bucketCount: stats.count
+                bucketCount: stats.count,
+                tertiaryMetric: .battery
             )
         }
 

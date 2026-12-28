@@ -25,10 +25,16 @@ public enum MediaPlaybackController {
         AXIsProcessTrusted()
     }
 
-    /// Opens the standard macOS Accessibility permission prompt for the user.
+    /// Opens the standard macOS Accessibility permission prompt and System Settings pane
+    /// so subsequent clicks always give immediate visual feedback even after dismissing the one-time system dialog.
     public static func promptAccessibilityPermission() {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
+        let trusted = AXIsProcessTrustedWithOptions(options)
+        if !trusted, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            DispatchQueue.main.async {
+                NSWorkspace.shared.open(url)
+            }
+        }
     }
 
     /// Plays or pauses the active music player using official public macOS APIs.
