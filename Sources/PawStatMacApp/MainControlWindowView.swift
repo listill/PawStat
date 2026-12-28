@@ -454,113 +454,16 @@ private struct MainControlWindowActiveContent: View {
     }
 
     private var heroRoomBottomDock: some View {
-        let snap = controller.snapshot
-        let life = controller.petLife
-        let room = life.room
-        let totalMem = max(1.0, Double(snap.memory.totalBytes))
-        let totalMemGB = Int(round(totalMem / 1_073_741_824.0))
-        let usedMemGB = Double(snap.memory.usedBytes) / 1_073_741_824.0
-        let memRatio = Double(snap.memory.usedBytes) / totalMem
-        let unlockedThemes = RoomTheme.allCases.filter {
-            life.unlockedThemeRawValues.contains($0.rawValue) || $0.unlockCost == 0
-        }
-        let drinkTitle = room.theme == .matchaTea ? L("泡抹茶", "Matcha") : L("泡咖啡", "Coffee")
-
-        return VStack(spacing: 8) {
+        VStack(spacing: 8) {
             HStack(spacing: 8) {
-                HStack(spacing: 2) {
-                    ForEach(unlockedThemes) { roomTheme in
-                        roomFloatingSegmentPill(roomTheme.displayName, active: room.theme == roomTheme) {
-                            controller.selectOrPurchaseTheme(roomTheme)
-                        }
-                    }
-                    if unlockedThemes.count < RoomTheme.allCases.count {
-                        roomFloatingSegmentPill(L("+商店", "+Shop"), active: false) {
-                            careerSubTab = .shopAndTheme
-                            selectedTab = .career
-                        }
-                    }
-                }
-                .padding(2.5)
-                .background(Color.white.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
-
-                HStack(spacing: 2) {
-                    ForEach(RoomWeather.allCases) { w in
-                        roomFloatingSegmentPill(weatherShortTitle(w), active: room.weather == w) {
-                            controller.setRoomWeather(w)
-                        }
-                    }
-                }
-                .padding(2.5)
-                .background(Color.white.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
-
-                HStack(spacing: 2) {
-                    ForEach(RoomSkyMode.allCases) { sky in
-                        roomFloatingSegmentPill(skyShortTitle(sky), active: room.skyMode == sky) {
-                            controller.setRoomSkyMode(sky)
-                        }
-                    }
-                }
-                .padding(2.5)
-                .background(Color.white.opacity(0.06))
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
-
+                heroRoomThemeControls
+                heroRoomWeatherControls
+                heroRoomSkyControls
                 Spacer(minLength: 4)
-
-                floatingRoomActionPill(symbol: "cup.and.saucer.fill", title: drinkTitle, active: room.coffeeBrewingTicks > 0) {
-                    controller.triggerBrewCoffee()
-                }
-                floatingRoomActionPill(symbol: "soccerball", title: L("扔球", "Ball"), active: false) {
-                    controller.triggerKickBall()
-                }
-                floatingRoomActionPill(symbol: "wand.and.stars", title: L("奇遇", "Event"), active: false) {
-                    controller.triggerRandomEventSurprise()
-                }
-                floatingRoomActionPill(symbol: "sparkles", title: L("换动作", "Action"), active: false) {
-                    controller.randomActionNonce += 1
-                }
+                heroRoomActionButtons
             }
-
             Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
-
-            HStack(spacing: 14) {
-                HStack(spacing: 8) {
-                    Text(String(format: "%.1f W", snap.power.totalWatts))
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(.white)
-                    Text(L("今日 \(controller.todayCostFormatted)", "Today \(controller.todayCostFormatted)"))
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(Color(hex: 0xA1A1AA))
-                }
-
-                HStack(spacing: 10) {
-                    hudMiniBar(label: "MEM", value: memRatio, color: Color(hex: 0x3B82F6), text: String(format: "%.1f/%dG", usedMemGB, totalMemGB))
-                        .frame(width: 134)
-                    hudMiniBar(label: "C/G", value: snap.cpu.totalPercent / 100.0, color: Color(hex: 0x10B981), text: String(format: "%.0f%%·%.0f%%", snap.cpu.totalPercent, snap.gpu.utilizationPercent))
-                        .frame(width: 126)
-                }
-
-                if snap.media.isPlaying {
-                    let mediaPrefix = snap.media.kind == .music ? L("播放", "Playing") : L("视频", "Video")
-                    hudPill("\(mediaPrefix) · \(snap.media.appName)")
-                } else if let topAI = snap.activeAIApps.first {
-                    hudPill("\(topAI.displayName) · \(ByteFormatter.formatBytes(topAI.memoryBytes))")
-                }
-
-                Spacer(minLength: 4)
-
-                heroRoomFocusQuickButton
-
-                Text(String(format: "%.0f°C · %d RPM", snap.thermal.socCelsius, snap.thermal.fanRpm))
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Color(hex: 0xD4D4D8))
-                    .lineLimit(1)
-            }
+            heroRoomBottomHudRow
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -568,6 +471,122 @@ private struct MainControlWindowActiveContent: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
         .padding(16)
+    }
+
+    private var heroRoomThemeControls: some View {
+        let life = controller.petLife
+        let room = life.room
+        let unlockedThemes = RoomTheme.allCases.filter {
+            life.unlockedThemeRawValues.contains($0.rawValue) || $0.unlockCost == 0
+        }
+        return HStack(spacing: 2) {
+            ForEach(unlockedThemes) { roomTheme in
+                roomFloatingSegmentPill(roomTheme.displayName, active: room.theme == roomTheme) {
+                    controller.selectOrPurchaseTheme(roomTheme)
+                }
+            }
+            if unlockedThemes.count < RoomTheme.allCases.count {
+                roomFloatingSegmentPill(L("+商店", "+Shop"), active: false) {
+                    careerSubTab = .shopAndTheme
+                    selectedTab = .career
+                }
+            }
+        }
+        .padding(2.5)
+        .background(Color.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
+    }
+
+    private var heroRoomWeatherControls: some View {
+        let currentWeather = controller.petLife.room.weather
+        return HStack(spacing: 2) {
+            ForEach(RoomWeather.allCases) { w in
+                roomFloatingSegmentPill(weatherShortTitle(w), active: currentWeather == w) {
+                    controller.setRoomWeather(w)
+                }
+            }
+        }
+        .padding(2.5)
+        .background(Color.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
+    }
+
+    private var heroRoomSkyControls: some View {
+        let currentSky = controller.petLife.room.skyMode
+        return HStack(spacing: 2) {
+            ForEach(RoomSkyMode.allCases) { sky in
+                roomFloatingSegmentPill(skyShortTitle(sky), active: currentSky == sky) {
+                    controller.setRoomSkyMode(sky)
+                }
+            }
+        }
+        .padding(2.5)
+        .background(Color.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
+    }
+
+    private var heroRoomActionButtons: some View {
+        let room = controller.petLife.room
+        let drinkTitle = room.theme == .matchaTea ? L("泡抹茶", "Matcha") : L("泡咖啡", "Coffee")
+        return HStack(spacing: 8) {
+            floatingRoomActionPill(symbol: "cup.and.saucer.fill", title: drinkTitle, active: room.coffeeBrewingTicks > 0) {
+                controller.triggerBrewCoffee()
+            }
+            floatingRoomActionPill(symbol: "soccerball", title: L("扔球", "Ball"), active: false) {
+                controller.triggerKickBall()
+            }
+            floatingRoomActionPill(symbol: "wand.and.stars", title: L("奇遇", "Event"), active: false) {
+                controller.triggerRandomEventSurprise()
+            }
+            floatingRoomActionPill(symbol: "sparkles", title: L("换动作", "Action"), active: false) {
+                controller.randomActionNonce += 1
+            }
+        }
+    }
+
+    private var heroRoomBottomHudRow: some View {
+        let snap = controller.snapshot
+        let totalMem = max(1.0, Double(snap.memory.totalBytes))
+        let totalMemGB = Int(round(totalMem / 1_073_741_824.0))
+        let usedMemGB = Double(snap.memory.usedBytes) / 1_073_741_824.0
+        let memRatio = Double(snap.memory.usedBytes) / totalMem
+
+        return HStack(spacing: 14) {
+            HStack(spacing: 8) {
+                Text(String(format: "%.1f W", snap.power.totalWatts))
+                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.white)
+                Text(L("今日 \(controller.todayCostFormatted)", "Today \(controller.todayCostFormatted)"))
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(Color(hex: 0xA1A1AA))
+            }
+
+            HStack(spacing: 10) {
+                hudMiniBar(label: "MEM", value: memRatio, color: Color(hex: 0x3B82F6), text: String(format: "%.1f/%dG", usedMemGB, totalMemGB))
+                    .frame(width: 134)
+                hudMiniBar(label: "C/G", value: snap.cpu.totalPercent / 100.0, color: Color(hex: 0x10B981), text: String(format: "%.0f%%·%.0f%%", snap.cpu.totalPercent, snap.gpu.utilizationPercent))
+                    .frame(width: 126)
+            }
+
+            if snap.media.isPlaying {
+                let mediaPrefix = snap.media.kind == .music ? L("播放", "Playing") : L("视频", "Video")
+                hudPill("\(mediaPrefix) · \(snap.media.appName)")
+            } else if let topAI = snap.activeAIApps.first {
+                hudPill("\(topAI.displayName) · \(ByteFormatter.formatBytes(topAI.memoryBytes))")
+            }
+
+            Spacer(minLength: 4)
+
+            heroRoomFocusQuickButton
+
+            Text(String(format: "%.0f°C · %d RPM", snap.thermal.socCelsius, snap.thermal.fanRpm))
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(Color(hex: 0xD4D4D8))
+                .lineLimit(1)
+        }
     }
 
     private func weatherShortTitle(_ w: RoomWeather) -> String {
