@@ -45,10 +45,11 @@ PawStat 是一款原生 Swift 开发的 macOS 菜单栏硬件监控工具，搭�
 ### 方式一：通过 Homebrew 安装（推荐）
 
 ```bash
-brew install --cask --no-quarantine listill/tap/pawstat
+brew install --cask listill/tap/pawstat
+xattr -cr /Applications/PawStat.app
 ```
 
-> `--no-quarantine` 可为开源自签名版本跳过首次启动的 Gatekeeper 拦截提示；如果未加该参数，安装后执行一次 `xattr -cr /Applications/PawStat.app` 即可。
+> `xattr -cr` 用于为开源自签名版本清理一次 macOS Gatekeeper 隔离标记；如果新版 Homebrew 首次提示未信任第三方 Tap，按提示先执行一次 `brew trust listill/tap` 即可。
 
 ### 方式二：从 Releases 下载
 

@@ -45,10 +45,11 @@ Requires **macOS 14.0+** (built primarily for Apple Silicon).
 ### Option 1: Homebrew (Recommended)
 
 ```bash
-brew install --cask --no-quarantine listill/tap/pawstat
+brew install --cask listill/tap/pawstat
+xattr -cr /Applications/PawStat.app
 ```
 
-> `--no-quarantine` skips the first-launch Gatekeeper prompt for ad-hoc signed open-source builds. If you install without that flag, run `xattr -cr /Applications/PawStat.app` once.
+> `xattr -cr` clears the macOS Gatekeeper quarantine flag once for ad-hoc signed open-source builds. If Homebrew prompts to trust a third-party tap on first use, run `brew trust listill/tap` first.
 
 ### Option 2: Download from Releases
 
