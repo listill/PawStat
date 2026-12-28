@@ -12,13 +12,17 @@
   <img src="https://img.shields.io/badge/Swift-6.0-F05138?style=flat-square" alt="Swift 6.0" />
 </p>
 
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
+</p>
+
 ---
 
 ## Overview
 
 PawStat is a native Swift menu bar monitor paired with a 2.5D pixel pet that reacts to what your Mac is actually doing.
 
-Everything runs locally with no `sudo`, no Electron, and no cloud account. Rendering and high-frequency updates pause automatically when the popover and control window are closed.
+Everything runs locally with no `sudo`, no Electron, and no cloud account. Rendering and high-frequency updates pause automatically when the popover and control window are closed. Built-in English and Simplified Chinese UI can be switched live in Settings.
 
 ---
 

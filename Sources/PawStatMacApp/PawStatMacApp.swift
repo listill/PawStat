@@ -1644,7 +1644,13 @@ final class AppController: ObservableObject {
     /// Brings the single main control window to front (deminiaturizing if needed), or invokes fallback `openAction`
     /// only when no main window exists yet — guaranteeing zero duplicate stacked main windows.
     func bringOrOpenMainWindow(openAction: (() -> Void)? = nil) {
-        NSApp.setActivationPolicy(.regular)
+        let wasAccessory = NSApp.activationPolicy() != .regular
+        if wasAccessory {
+            NSApp.setActivationPolicy(.regular)
+            if let icon = PawStatAboutPresenter.appIconImage(genome: genome, state: snapshot.petActivityState) {
+                NSApp.applicationIconImage = icon
+            }
+        }
         NSApp.activate(ignoringOtherApps: true)
         if let mainWin = NSApp.windows.first(where: { win in
             let cls = NSStringFromClass(type(of: win))
@@ -1655,6 +1661,12 @@ final class AppController: ObservableObject {
                 mainWin.deminiaturize(nil)
             }
             mainWin.makeKeyAndOrderFront(nil)
+            if wasAccessory {
+                DispatchQueue.main.async {
+                    NSApp.activate(ignoringOtherApps: true)
+                    mainWin.makeKeyAndOrderFront(nil)
+                }
+            }
             return
         }
         (openAction ?? openMainWindowHandler)?()
@@ -2027,6 +2039,22 @@ private struct MenuBarPopoverActiveBody: View {
             || controller.guardianConfig.ambientSound != .off
             || controller.activeMusicAppName != nil
         let liveBarHeight: CGFloat = hasLiveBar ? 34 : 0
+        let liveBarTitle: String = {
+            if controller.isPetBreakSleeping {
+                return L("小憩睡觉 \(controller.pomodoro.formattedRemaining)", "Nap \(controller.pomodoro.formattedRemaining)")
+            }
+            if controller.pomodoro.isFocusingActive {
+                return L("专注中 \(controller.pomodoro.formattedRemaining)", "Focus \(controller.pomodoro.formattedRemaining)")
+            }
+            if let task = controller.activeLongTaskSummary {
+                let dur = GuardianAlertEngine.formatDuration(task.busySeconds)
+                return L("守护 \(task.appName) \(dur)", "Watching \(task.appName) \(dur)")
+            }
+            if let appName = controller.activeMusicAppName {
+                return "♫ \(appName)"
+            }
+            return "♪ \(controller.guardianConfig.ambientSound.displayName)"
+        }()
 
         VStack(spacing: 0) {
             if hasLiveBar {
@@ -2034,15 +2062,7 @@ private struct MenuBarPopoverActiveBody: View {
                     Circle()
                         .fill(controller.isPetBreakSleeping ? Color(hex: 0x38BDF8) : (controller.pomodoro.isFocusingActive ? Color(hex: 0xF59E0B) : Color(hex: 0x10B981)))
                         .frame(width: 6, height: 6)
-                    Text(
-                        controller.isPetBreakSleeping
-                            ? L("小憩睡觉 \(controller.pomodoro.formattedRemaining)", "Nap \(controller.pomodoro.formattedRemaining)")
-                            : (controller.pomodoro.isFocusingActive
-                                ? L("专注中 \(controller.pomodoro.formattedRemaining)", "Focus \(controller.pomodoro.formattedRemaining)")
-                                : (controller.activeLongTaskSummary.map { L("守护 \($0.appName) \(GuardianAlertEngine.formatDuration($0.busySeconds))", "Watching \($0.appName) \(GuardianAlertEngine.formatDuration($0.busySeconds))") }
-                                    ?? (controller.activeMusicAppName.map { "♫ \($0)" }
-                                        ?? "♪ \(controller.guardianConfig.ambientSound.displayName)")))
-                    )
+                    Text(liveBarTitle)
                     .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(Color(hex: 0xFEF3C7))
                     .monospacedDigit()
@@ -2235,6 +2255,24 @@ private struct MenuBarPopoverActiveBody: View {
                         openWindow(id: "main-panel")
                     }
                 }
+                Button {
+                    detailPanel.hideImmediate()
+                    PawStatAppDelegate.quitApplicationCompletely()
+                } label: {
+                    Image(systemName: "power")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(theme.textSecondary)
+                        .frame(width: 24, height: 24)
+                        .background(theme.cardBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(theme.borderDefault, lineWidth: 1)
+                        )
+                        .pawInteractive(cornerRadius: 6)
+                }
+                .buttonStyle(.plain)
+                .help(L("完全退出 PawStat", "Quit PawStat"))
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
@@ -2352,17 +2390,104 @@ enum PawStatAboutPresenter {
     }
 }
 
+@MainActor
 final class PawStatAppDelegate: NSObject, NSApplicationDelegate {
+    private static var allowFullTermination: Bool = false
+    nonisolated(unsafe) private var windowCloseObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var powerOffObserver: NSObjectProtocol?
+
+    static func quitApplicationCompletely() {
+        allowFullTermination = true
+        NSApp.terminate(nil)
+    }
+
+    static func hideMainWindowsAndDockIcon() {
+        for win in NSApp.windows where isStandardMainWindow(win) {
+            win.orderOut(nil)
+        }
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    private static func isStandardMainWindow(_ win: NSWindow) -> Bool {
+        let cls = NSStringFromClass(type(of: win))
+        let isSpecialPanel = win is NSPanel || cls.contains("StatusBar") || cls.contains("MenuBarExtra")
+        guard !isSpecialPanel else { return false }
+        return win.identifier?.rawValue == "main-panel" || win.title == "PawStat"
+    }
+
+    private static func isSystemShutdownOrLogoutEvent() -> Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent else { return false }
+        let quitReasonKey: AEKeyword = 0x7768793F // 'why?' (kAEQuitReason)
+        guard let reason = event.paramDescriptor(forKeyword: quitReasonKey)?.enumCodeValue else { return false }
+        let shutDown: OSType = 0x73687574      // 'shut' (kAEShutDown)
+        let restart: OSType = 0x72657374       // 'rest' (kAERestart)
+        let logOut: OSType = 0x6C6F676F        // 'logo' (kAELogOut)
+        let reallyLogOut: OSType = 0x726C676F  // 'rlgo' (kAEReallyLogOut)
+        return reason == shutDown || reason == restart || reason == logOut || reason == reallyLogOut
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         if let icon = PawStatAboutPresenter.appIconImage(genome: .orangeCat, state: .idle) {
             NSApp.applicationIconImage = icon
         }
         NSApp.activate(ignoringOtherApps: true)
+
+        // When the main control window is closed, remove the Dock icon automatically
+        // while keeping the Menu Bar monitor and pixel pet running in the background.
+        windowCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: nil,
+            queue: .main
+        ) { note in
+            guard let closingWin = note.object as? NSWindow else { return }
+            MainActor.assumeIsolated {
+                guard Self.isStandardMainWindow(closingWin) else { return }
+                DispatchQueue.main.async {
+                    let hasOpenMainWindow = NSApp.windows.contains { win in
+                        win !== closingWin && Self.isStandardMainWindow(win) && (win.isVisible || win.isMiniaturized)
+                    }
+                    if !hasOpenMainWindow {
+                        NSApp.setActivationPolicy(.accessory)
+                    }
+                }
+            }
+        }
+
+        // Never block macOS shutdown, restart, or logout.
+        powerOffObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willPowerOffNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                Self.allowFullTermination = true
+            }
+        }
+    }
+
+    deinit {
+        if let token = windowCloseObserver {
+            NotificationCenter.default.removeObserver(token)
+        }
+        if let token = powerOffObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(token)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         return false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if Self.allowFullTermination || Self.isSystemShutdownOrLogoutEvent() {
+            return .terminateNow
+        }
+        // Quitting from the Dock or Cmd+Q hides the main window and Dock icon
+        // while keeping PawStat alive in the Menu Bar. Use the Menu Bar Quit button
+        // (or Option+Cmd+Q) to fully exit the app.
+        Self.hideMainWindowsAndDockIcon()
+        return .terminateCancel
     }
 }
 
@@ -2424,7 +2549,7 @@ enum LiveAppSelfTestRunner {
                   let contentView = mainWin.contentView,
                   let pointerView = findPointerView(in: contentView) else {
                 print("[VERIFY FAIL] Could not find main PawStat window or MacRoomPointerNSView (windows=\(NSApp.windows.count))")
-                NSApp.terminate(nil)
+                PawStatAppDelegate.quitApplicationCompletely()
                 exit(1)
             }
 
@@ -2603,6 +2728,17 @@ struct PawStatMacApp: App {
                         state: controller.snapshot.petActivityState
                     )
                 }
+            }
+            CommandGroup(replacing: .appTermination) {
+                Button(L("隐藏主面板（保留菜单栏）", "Hide Main Window (Keep Menu Bar)")) {
+                    PawStatAppDelegate.hideMainWindowsAndDockIcon()
+                }
+                .keyboardShortcut("q", modifiers: [.command])
+                Divider()
+                Button(L("完全退出 PawStat", "Quit PawStat")) {
+                    PawStatAppDelegate.quitApplicationCompletely()
+                }
+                .keyboardShortcut("q", modifiers: [.command, .option])
             }
         }
 

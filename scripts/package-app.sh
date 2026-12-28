@@ -79,11 +79,21 @@ if [[ "${SKIP_DMG:-0}" != "1" ]]; then
   mkdir -p "${DMG_STAGING}"
   cp -R "${APP_BUNDLE}" "${DMG_STAGING}/"
   ln -s /Applications "${DMG_STAGING}/Applications"
-  hdiutil create \
-    -volname "${APP_NAME} ${VERSION}" \
-    -srcfolder "${DMG_STAGING}" \
-    -ov -format UDZO \
-    "${DMG_PATH}"
+  for attempt in 1 2 3; do
+    if hdiutil create \
+      -volname "${APP_NAME} ${VERSION}" \
+      -srcfolder "${DMG_STAGING}" \
+      -ov -format UDZO \
+      "${DMG_PATH}"; then
+      break
+    fi
+    if [[ "${attempt}" -eq 3 ]]; then
+      echo "Error: hdiutil failed after 3 attempts" >&2
+      exit 1
+    fi
+    echo "hdiutil busy (attempt ${attempt}/3), retrying in 2s..."
+    sleep 2
+  done
   rm -rf "${DMG_STAGING}"
   echo "==> Created: ${DMG_PATH}"
 fi
