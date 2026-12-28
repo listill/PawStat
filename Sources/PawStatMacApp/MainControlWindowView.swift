@@ -1,0 +1,3306 @@
+#if os(macOS)
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+import PawStatCore
+import PawStatPixelScene
+
+enum MainWindowTab: String, CaseIterable, Identifiable {
+    case room = "温馨小屋"
+    case hardware = "硬件详情"
+    case petStudio = "宠物工坊"
+    case career = "宠物生涯"
+    case guardian = "守护专注"
+    case settings = "设置"
+
+    var id: String { rawValue }
+
+    var symbol: String {
+        switch self {
+        case .room: return "house"
+        case .hardware: return "waveform.path.ecg"
+        case .petStudio: return "pawprint"
+        case .career: return "rosette"
+        case .guardian: return "shield.lefthalf.filled"
+        case .settings: return "slider.horizontal.3"
+        }
+    }
+
+    var pixelIconId: String {
+        switch self {
+        case .room: return "room"
+        case .hardware: return "hardware"
+        case .petStudio: return "petStudio"
+        case .career: return "career"
+        case .guardian: return "guardian"
+        case .settings: return "settings"
+        }
+    }
+}
+
+private enum PresetSpeciesFilter: String, CaseIterable, Identifiable {
+    case all = "全部"
+    case cat = "猫系"
+    case dog = "犬系"
+    case special = "彩蛋"
+
+    var id: String { rawValue }
+
+    func matches(_ preset: PetGenome) -> Bool {
+        switch self {
+        case .all: return true
+        case .cat: return preset.species == .cat
+        case .dog: return preset.species == .dog
+        case .special: return preset.species == .redPanda || preset.species == .capybara
+        }
+    }
+}
+
+/// Lightweight non-subscribing outer shell for the Native macOS Control Panel Window.
+/// Holds NO `@ObservedObject` subscription so closing, minimizing, hiding, or 100% occluding
+/// the main window cleanly unmounts `MainControlWindowActiveContent`, tearing down all charts,
+/// `RenderBox` backing layers, and telemetry view updates (0.00% CPU, 0 B hidden graphics RAM).
+struct MainControlWindowView: View {
+    let controller: AppController
+    @Environment(\.openWindow) private var openWindow
+
+    @State private var isWindowVisible: Bool = true
+    @State private var selectedTab: MainWindowTab = .room
+    @State private var careerSubTab: CareerSubTab = .shopAndTheme
+    @State private var purePetMode: Bool = false
+    @State private var presetSpeciesFilter: PresetSpeciesFilter = .all
+    @State private var selectedSensorFilter: SensorCategoryFilter = .all
+    @State private var processSearchText: String = ""
+
+    var body: some View {
+        Group {
+            if isWindowVisible {
+                MainControlWindowActiveContent(
+                    controller: controller,
+                    selectedTab: $selectedTab,
+                    careerSubTab: $careerSubTab,
+                    purePetMode: $purePetMode,
+                    presetSpeciesFilter: $presetSpeciesFilter,
+                    selectedSensorFilter: $selectedSensorFilter,
+                    processSearchText: $processSearchText
+                )
+            } else {
+                Color(hex: 0x0D0E11)
+                    .frame(minWidth: 960, minHeight: 640)
+            }
+        }
+        .frame(minWidth: 960, minHeight: 640)
+        .background(
+            MainWindowVisibilityObserver { visible in
+                if isWindowVisible != visible {
+                    isWindowVisible = visible
+                }
+                controller.setMainWindowVisible(visible)
+            }
+            .allowsHitTesting(false)
+        )
+        .onAppear {
+            isWindowVisible = true
+            controller.setMainWindowSelectedTab(selectedTab)
+            controller.setMainWindowVisible(true)
+            controller.openMainWindowHandler = {
+                openWindow(id: "main-panel")
+            }
+        }
+        .onChange(of: selectedTab) { _, nextTab in
+            controller.setMainWindowSelectedTab(nextTab)
+        }
+        .onDisappear {
+            isWindowVisible = false
+            controller.setMainWindowVisible(false)
+        }
+    }
+}
+
+/// Complete Native macOS Control Panel Window Active Content (mounted strictly while visible).
+/// Main page (`温馨小屋`) reproduces the hero full-bleed cozy 2.5D Pixel Room with interactive props, pet life capsule & HUD.
+private struct MainControlWindowActiveContent: View {
+    @ObservedObject var controller: AppController
+    @Environment(\.colorScheme) private var systemScheme
+    @Binding var selectedTab: MainWindowTab
+    @Binding var careerSubTab: CareerSubTab
+    @Binding var purePetMode: Bool
+    @Binding var presetSpeciesFilter: PresetSpeciesFilter
+    @Binding var selectedSensorFilter: SensorCategoryFilter
+    @Binding var processSearchText: String
+
+    @State private var copiedJSON: Bool = false
+    @State private var showWeeklyReportSheet: Bool = false
+    @State private var showMonthlyReportSheet: Bool = false
+    @State private var showQuickFocusSheet: Bool = false
+    @State private var draggingPopoverMod: PopoverModuleKind? = nil
+    @State private var draggingMenuBarItem: MenuBarItemKind? = nil
+    @State private var pendingTerminateProcess: ProcessDisplayRow? = nil
+
+    private var theme: PawTheme {
+        controller.resolvedTheme(systemScheme: systemScheme)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Top Warm Walnut & Parchment Pixel-Game Navigation Bar
+            pixelTopNavigationBar
+
+            // Active Page Body (keep heroPixelRoomPage permanently mounted while window is open so switching tabs NEVER resets pet state!)
+            ZStack {
+                heroPixelRoomPage
+                    .opacity(selectedTab == .room ? 1 : 0)
+                    .allowsHitTesting(selectedTab == .room)
+                    .accessibilityHidden(selectedTab != .room)
+
+                if selectedTab != .room {
+                    Group {
+                        switch selectedTab {
+                        case .room:
+                            EmptyView()
+                        case .hardware:
+                            hardwareDetailsPage
+                        case .petStudio:
+                            petStudioPage
+                        case .career:
+                            PetCareerHubView(
+                                controller: controller,
+                                theme: theme,
+                                selectedSubTab: $careerSubTab,
+                                showWeeklyReportSheet: $showWeeklyReportSheet,
+                                showMonthlyReportSheet: $showMonthlyReportSheet
+                            )
+                        case .guardian:
+                            GuardianFocusView(controller: controller, theme: theme)
+                        case .settings:
+                            settingsHubPage
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(theme.popoverBg)
+                    .transaction { $0.animation = nil }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(theme.popoverBg)
+            .transaction { $0.animation = nil }
+        }
+        .frame(minWidth: 960, minHeight: 640)
+        .background(theme.popoverBg)
+        .preferredColorScheme(controller.effectiveColorScheme)
+        .sheet(isPresented: $showWeeklyReportSheet) {
+            WeeklyDutyReportSheet(controller: controller, theme: theme)
+        }
+        .sheet(isPresented: $showMonthlyReportSheet) {
+            MonthlyBattleReportSheet(controller: controller, theme: theme)
+        }
+        .sheet(isPresented: $showQuickFocusSheet) {
+            FocusQuickStartSheet(controller: controller, theme: theme) {
+                selectedTab = .guardian
+            }
+        }
+        .alert(
+            "确认温和退出进程？",
+            isPresented: Binding(
+                get: { pendingTerminateProcess != nil },
+                set: { if !$0 { pendingTerminateProcess = nil } }
+            ),
+            presenting: pendingTerminateProcess
+        ) { target in
+            Button("取消", role: .cancel) {
+                pendingTerminateProcess = nil
+            }
+            Button("温和退出", role: .destructive) {
+                _ = controller.terminateUserProcess(pid: target.pid, name: target.label)
+                pendingTerminateProcess = nil
+            }
+        } message: { target in
+            Text("将向「\(target.label)」(PID \(target.pid)) 发送温和退出请求（SIGTERM），未保存的工作可能会提示保存。")
+        }
+    }
+
+    // MARK: - PAGE 1: FULL-BLEED HERO COZY PIXEL ROOM (Fills entire app window edge-to-edge)
+
+    private var heroPixelRoomPage: some View {
+        let snap = controller.snapshot
+        let life = controller.petLife
+        let room = life.room
+        let totalMem = max(1.0, Double(snap.memory.totalBytes))
+        let totalMemGB = Int(round(totalMem / 1_073_741_824.0))
+        let usedMemGB = Double(snap.memory.usedBytes) / 1_073_741_824.0
+        let memRatio = Double(snap.memory.usedBytes) / totalMem
+
+        return ZStack {
+            CyberRoomSpriteView(
+                snapshot: snap,
+                genome: controller.genome,
+                roomState: room,
+                pinnedBadgeIds: controller.petLife.pinnedBadgeIds,
+                nightMode: controller.nightMode,
+                ecoFps: controller.ecoFps,
+                burnInShift: controller.burnInShift,
+                randomActionNonce: controller.randomActionNonce,
+                coffeeActionNonce: controller.coffeeActionNonce,
+                ballActionNonce: controller.ballActionNonce,
+                randomEventActionNonce: controller.randomEventActionNonce,
+                fillContainer: true,
+                forceHeadphones: controller.shouldPetWearHeadphones,
+                forceSleep: controller.isPetBreakSleeping,
+                isVisible: selectedTab == .room,
+                onNarrativeChanged: { narrative in
+                    Task { @MainActor in
+                        controller.currentNarrative = narrative
+                    }
+                },
+                onPropInteracted: { prop in
+                    Task { @MainActor in
+                        controller.handleRoomPropInteraction(prop)
+                        if prop == .badgeWall {
+                            careerSubTab = .badgeWall
+                            selectedTab = .career
+                        }
+                    }
+                },
+                onPetPetted: {
+                    Task { @MainActor in
+                        controller.handlePetPetted()
+                    }
+                },
+                onPetDropped: { zone in
+                    Task { @MainActor in
+                        controller.handlePetDropped(zone)
+                    }
+                },
+                onRandomEventInteracted: { kind in
+                    Task { @MainActor in
+                        controller.handleRandomEventInteraction(kind)
+                    }
+                }
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(hex: 0x0D0E11))
+
+            if selectedTab == .room, let toast = controller.roomInteractionToast {
+                VStack {
+                    Text(toast)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0xFEF9EF))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color(hex: 0x0F1013).opacity(0.86))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0xF59E0B).opacity(0.45), lineWidth: 1))
+                        .padding(.top, 54)
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            if selectedTab == .room && !purePetMode {
+                VStack {
+                    // Top Floating Status Pill + Compact Pet Career & Life Capsule
+                    HStack(spacing: 8) {
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(snap.petActivityState == .overheatOrMemAlert ? theme.accentRed : Color(hex: 0x10B981))
+                                .frame(width: 6, height: 6)
+                            Text("\(snap.hostName) · \(controller.refreshIntervalSeconds)s")
+                            Text("/").foregroundStyle(Color(hex: 0x52525B))
+                            Text(controller.ecoFps && snap.petActivityState == .idle ? "15fps 节能" : "30fps 流畅")
+                        }
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(Color(hex: 0xE4E4E7))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color(hex: 0x0F1013).opacity(0.80))
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+                        Spacer(minLength: 8)
+
+                        // Concise Pet Career & Life Capsule (Lv · Career Title · Bond / Mood / Focus · PawCoins)
+                        Button {
+                            selectedTab = .career
+                        } label: {
+                            HStack(spacing: 9) {
+                                HStack(spacing: 5) {
+                                    Text("Lv.\(life.level)")
+                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        .foregroundStyle(Color(hex: 0x111214))
+                                        .padding(.horizontal, 5.5)
+                                        .padding(.vertical, 2)
+                                        .background(Color(hex: 0xF59E0B))
+                                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                    Text(life.careerTitle)
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(Color(hex: 0xF4F4F5))
+                                        .lineLimit(1)
+                                }
+
+                                Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 14)
+
+                                roomLifeMicroStat(label: "亲密", value: life.bond / 100.0, color: Color(hex: 0xF472B6))
+                                roomLifeMicroStat(label: "心情", value: life.mood / 100.0, color: Color(hex: 0x10B981))
+                                roomLifeMicroStat(label: "专注", value: life.focus / 100.0, color: Color(hex: 0x38BDF8))
+
+                                Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 14)
+
+                                HStack(spacing: 4) {
+                                    Image(systemName: "fish.fill")
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(Color(hex: 0xFBBF24))
+                                    Text("\(life.pawCoins)")
+                                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(Color(hex: 0xFDE68A))
+                                        .monospacedDigit()
+                                }
+                            }
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 5.5)
+                            .background(Color(hex: 0x0F1013).opacity(0.82))
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                            .pawInteractive(cornerRadius: 8, hoverOpacity: 0.12)
+                        }
+                        .buttonStyle(.plain)
+
+                        floatingRoomButton("周报", active: false) {
+                            showWeeklyReportSheet = true
+                        }
+
+                        floatingRoomButton("纯净", active: purePetMode) {
+                            purePetMode.toggle()
+                        }
+
+                        Button {
+                            selectedTab = .hardware
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "chart.xyaxis.line")
+                                    .font(.system(size: 11))
+                                Text("硬件详情")
+                                    .font(.system(size: 11.5, weight: .medium))
+                            }
+                            .foregroundStyle(Color(hex: 0xE4E4E7))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(Color(hex: 0x0F1013).opacity(0.80))
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                            .pawInteractive(cornerRadius: 8, hoverOpacity: 0.14)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(16)
+
+                    Spacer()
+
+                    // Bottom Restrained Matte Interactive Control Bar + Compact Hardware HUD
+                    VStack(spacing: 8) {
+                        // Row 1: 4 Warm Themes + Weather + Sky + One-Click Pet Interactions
+                        HStack(spacing: 8) {
+                            // Unlocked Room Themes (supports all 6 themes as unlocked + quick shop shortcut)
+                            let unlockedThemes = RoomTheme.allCases.filter {
+                                life.unlockedThemeRawValues.contains($0.rawValue) || $0.unlockCost == 0
+                            }
+                            HStack(spacing: 2) {
+                                ForEach(unlockedThemes) { roomTheme in
+                                    let active = room.theme == roomTheme
+                                    roomFloatingSegmentPill(roomTheme.displayName, active: active) {
+                                        controller.selectOrPurchaseTheme(roomTheme)
+                                    }
+                                }
+                                if unlockedThemes.count < RoomTheme.allCases.count {
+                                    roomFloatingSegmentPill("+商店", active: false) {
+                                        careerSubTab = .shopAndTheme
+                                        selectedTab = .career
+                                    }
+                                }
+                            }
+                            .padding(2.5)
+                            .background(Color.white.opacity(0.06))
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
+
+                            // Weather Quick Pills (晴 / 雨 / 雪)
+                            HStack(spacing: 2) {
+                                ForEach(RoomWeather.allCases) { w in
+                                    let active = room.weather == w
+                                    let shortTitle: String = switch w {
+                                    case .clear: "晴"
+                                    case .rain: "雨"
+                                    case .snow: "雪"
+                                    }
+                                    roomFloatingSegmentPill(shortTitle, active: active) {
+                                        controller.setRoomWeather(w)
+                                    }
+                                }
+                            }
+                            .padding(2.5)
+                            .background(Color.white.opacity(0.06))
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
+
+                            // Sky Quick Pills (自动 / 晨 / 午 / 霞 / 夜)
+                            HStack(spacing: 2) {
+                                ForEach(RoomSkyMode.allCases) { sky in
+                                    let active = room.skyMode == sky
+                                    let shortTitle: String = switch sky {
+                                    case .auto: "自动"
+                                    case .morning: "晨"
+                                    case .afternoon: "午"
+                                    case .sunset: "霞"
+                                    case .night: "夜"
+                                    }
+                                    roomFloatingSegmentPill(shortTitle, active: active) {
+                                        controller.setRoomSkyMode(sky)
+                                    }
+                                }
+                            }
+                            .padding(2.5)
+                            .background(Color.white.opacity(0.06))
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
+
+                            Spacer(minLength: 4)
+
+                            // One-Click Interactive Actions
+                            floatingRoomActionPill(
+                                symbol: "cup.and.saucer.fill",
+                                title: room.theme == .matchaTea ? "泡抹茶" : "泡咖啡",
+                                active: room.coffeeBrewingTicks > 0
+                            ) {
+                                controller.triggerBrewCoffee()
+                            }
+                            floatingRoomActionPill(symbol: "soccerball", title: "扔球", active: false) {
+                                controller.triggerKickBall()
+                            }
+                            floatingRoomActionPill(symbol: "wand.and.stars", title: "奇遇", active: false) {
+                                controller.triggerRandomEventSurprise()
+                            }
+                            floatingRoomActionPill(symbol: "sparkles", title: "换动作", active: false) {
+                                controller.randomActionNonce += 1
+                            }
+                        }
+
+                        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+
+                        // Row 2: Compact Telemetry HUD + Minimal Interaction Hint
+                        HStack(spacing: 14) {
+                            HStack(spacing: 8) {
+                                Text(String(format: "%.1f W", snap.power.totalWatts))
+                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(.white)
+                                Text("今日 \(controller.todayCostFormatted)")
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundStyle(Color(hex: 0xA1A1AA))
+                            }
+
+                            HStack(spacing: 10) {
+                                hudMiniBar(label: "MEM", value: memRatio, color: Color(hex: 0x3B82F6), text: String(format: "%.1f/%dG", usedMemGB, totalMemGB))
+                                    .frame(width: 134)
+                                hudMiniBar(label: "C/G", value: snap.cpu.totalPercent / 100.0, color: Color(hex: 0x10B981), text: String(format: "%.0f%%·%.0f%%", snap.cpu.totalPercent, snap.gpu.utilizationPercent))
+                                    .frame(width: 126)
+                            }
+
+                            if snap.media.isPlaying {
+                                hudPill("\(snap.media.kind == .music ? "播放" : "视频") · \(snap.media.appName)")
+                            } else if let topAI = snap.activeAIApps.first {
+                                hudPill("\(topAI.displayName) · \(ByteFormatter.formatBytes(topAI.memoryBytes))")
+                            }
+
+                            Spacer(minLength: 4)
+
+                            Button {
+                                showQuickFocusSheet = true
+                            } label: {
+                                HStack(spacing: 5) {
+                                    if let ico = ShopPixelAssetCache.guardianIconImage(
+                                        for: (controller.pomodoro.isFocusingActive || controller.isPetBreakSleeping) ? "pomodoro" : (controller.guardianConfig.ambientSound != .off ? "sound" : "shield")
+                                    ) {
+                                        Image(nsImage: ico)
+                                            .interpolation(.none)
+                                            .resizable()
+                                            .frame(width: 13, height: 13)
+                                    }
+                                    Text(
+                                        controller.isPetBreakSleeping
+                                            ? "小憩 💤 \(controller.pomodoro.formattedRemaining)"
+                                            : (controller.pomodoro.isFocusingActive
+                                                ? "专注 \(controller.pomodoro.formattedRemaining)"
+                                                : (controller.guardianConfig.ambientSound != .off ? controller.guardianConfig.ambientSound.displayName : "守护专注"))
+                                    )
+                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(
+                                        controller.isPetBreakSleeping
+                                            ? Color(hex: 0x86EFAC)
+                                            : (controller.pomodoro.isFocusingActive ? Color(hex: 0xFCD34D) : Color(hex: 0xE4E4E7))
+                                    )
+                                    .monospacedDigit()
+                                }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3.5)
+                                .background(Color.white.opacity(0.08))
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.14), lineWidth: 1))
+                                .pawInteractive(cornerRadius: 6, hoverOpacity: 0.14)
+                            }
+                            .buttonStyle(.plain)
+
+                            Text(String(format: "%.0f°C · %d RPM", snap.thermal.socCelsius, snap.thermal.fanRpm))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(Color(hex: 0xD4D4D8))
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Color(hex: 0x101115).opacity(0.86))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                    .padding(16)
+                }
+            } else if selectedTab == .room {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Button {
+                            purePetMode = false
+                        } label: {
+                            Text("退出纯净视图")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Color(hex: 0x0F1013).opacity(0.78))
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .pawInteractive(cornerRadius: 8, hoverOpacity: 0.14)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(16)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+    }
+
+    private func roomLifeMicroStat(label: String, value: Double, color: Color) -> some View {
+        HStack(spacing: 5) {
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(Color(hex: 0xA1A1AA))
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.14))
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(color)
+                        .frame(width: max(2, geo.size.width * min(1, max(0, value))))
+                }
+            }
+            .frame(width: 34, height: 5)
+        }
+    }
+
+    private func roomFloatingSegmentPill(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11, weight: active ? .semibold : .medium))
+                .foregroundStyle(active ? Color(hex: 0x111214) : Color(hex: 0xD4D4D8))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 8.5)
+                .padding(.vertical, 4.5)
+                .background(active ? Color(hex: 0xF4F4F5) : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .pawInteractive(cornerRadius: 5, hoverOpacity: active ? 0.05 : 0.14)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func floatingRoomActionPill(symbol: String, title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4.5) {
+                Image(systemName: symbol)
+                    .font(.system(size: 10.5))
+                Text(title)
+                    .font(.system(size: 11, weight: active ? .semibold : .medium))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .foregroundStyle(active ? Color(hex: 0x111214) : Color(hex: 0xF4F4F5))
+            .padding(.horizontal, 9.5)
+            .padding(.vertical, 5)
+            .background(active ? Color(hex: 0xFDE68A) : Color.white.opacity(0.10))
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? Color(hex: 0xFDE68A) : Color.white.opacity(0.14), lineWidth: 1))
+            .pawInteractive(cornerRadius: 6, hoverOpacity: active ? 0.06 : 0.14)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - PAGE 2: HARDWARE DETAILS (Full 7-Domain iStat-Level Dashboard, Zero Weather/Astronomy)
+
+    private var hardwareDetailsPage: some View {
+        let snap = controller.snapshot
+        let range = controller.selectedHistoryRange
+        let timestamps = controller.historyTimestamps(for: range)
+        let bucketCount = controller.historyBucketCount(for: range)
+        let isLongRangeAccumulating = (range == .twentyFourHours || range == .sevenDays || range == .thirtyDays) && bucketCount < 6
+
+        let totalMem = max(1.0, Double(snap.memory.totalBytes))
+        let totalMemGB = Int(round(totalMem / 1_073_741_824.0))
+        let usedMemGB = Double(snap.memory.usedBytes) / 1_073_741_824.0
+        let currentMemPct = (Double(snap.memory.usedBytes) / totalMem) * 100.0
+
+        let cpuSeries = controller.historySeries(for: range, metric: \.cpuPercent)
+        let gpuSeries = controller.historySeries(for: range, metric: \.gpuPercent)
+        let cpuStats = controller.historySummary(for: range, metric: \.cpuPercent)
+        let gpuStats = controller.historySummary(for: range, metric: \.gpuPercent)
+
+        let memSeries = controller.historySeries(for: range, metric: \.memoryPercent)
+        let memStats = controller.historySummary(for: range, metric: \.memoryPercent)
+
+        let tempSeries = controller.historySeries(for: range, metric: \.socCelsius)
+        let wattSeries = controller.historySeries(for: range, metric: \.totalWatts)
+        let tempStats = controller.historySummary(for: range, metric: \.socCelsius)
+        let wattStats = controller.historySummary(for: range, metric: \.totalWatts)
+
+        let rxSeries = controller.historySeries(for: range, metric: \.netRxKBps)
+        let txSeries = controller.historySeries(for: range, metric: \.netTxKBps)
+        let rxStats = controller.historySummary(for: range, metric: \.netRxKBps)
+        let txStats = controller.historySummary(for: range, metric: \.netTxKBps)
+        let netMaxKBps = max(32.0, max(rxStats.max, txStats.max) * 1.15)
+
+        let cores = snap.cpu.perCorePercent.isEmpty ? Array(repeating: snap.cpu.totalPercent, count: 14) : snap.cpu.perCorePercent
+        let eCount = cores.count >= 12 ? 4 : max(2, cores.count / 3)
+        let coreCols = Array(repeating: GridItem(.flexible(), spacing: 5), count: 7)
+
+        return ScrollView {
+            VStack(spacing: 16) {
+                // Top 30-Day Telemetry History Range Bar
+                HStack(spacing: 12) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(theme.accentBlue)
+                        Text("历史趋势回溯")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(theme.textPrimary)
+                        Text("本地 30 天持久化记录 · 当前区间 \(bucketCount) 个采样点")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(theme.textMuted)
+                            .lineLimit(1)
+                        if isLongRangeAccumulating {
+                            Text("· 持续后台记录中（已录 \(bucketCount) 桶）")
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(theme.accentAmber)
+                                .lineLimit(1)
+                        }
+                    }
+
+                    Spacer(minLength: 8)
+
+                    HStack(spacing: 3) {
+                        ForEach(HistoryRange.allCases) { item in
+                            let active = range == item
+                            Button {
+                                controller.selectedHistoryRange = item
+                            } label: {
+                                Text(item.displayLabel)
+                                    .font(.system(size: 11.5, weight: active ? .semibold : .medium, design: .monospaced))
+                                    .foregroundStyle(active ? theme.textPrimary : theme.textSecondary)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 5.5)
+                                    .background(active ? theme.segActiveBg : Color.clear)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .pawInteractive(cornerRadius: 6, hoverOpacity: active ? 0.04 : 0.09)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(3)
+                    .background(theme.segmentedBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(theme.borderSubtle, lineWidth: 1)
+                    )
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .background(theme.cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.borderDefault, lineWidth: 1))
+
+                // Row 1: CPU & GPU (Dual History Chart + Logical Processor 7×2 Live Line Grid) & Memory (Strictly Equal Width & Height)
+                HStack(alignment: .top, spacing: 16) {
+                    sectionCard("CPU & GPU · \(snap.chipName)", trailing: String(format: "CPU %.1f%% · GPU %.1f%%", snap.cpu.totalPercent, snap.gpu.utilizationPercent), fillHeight: true) {
+                        DualTelemetryLineChart(
+                            primary: cpuSeries.isEmpty ? [snap.cpu.totalPercent] : cpuSeries,
+                            secondary: gpuSeries.isEmpty ? [snap.gpu.utilizationPercent] : gpuSeries,
+                            maxVal: 100,
+                            primaryColor: theme.accentBlue,
+                            secondaryColor: theme.accentGreen,
+                            theme: theme,
+                            height: 62,
+                            timestamps: timestamps,
+                            primaryLabel: "CPU",
+                            secondaryLabel: "GPU",
+                            unit: "%",
+                            range: range
+                        )
+
+                        historyStatsFooter(
+                            primaryLabel: "CPU",
+                            primaryColor: theme.accentBlue,
+                            primaryStats: String(format: "均 %.1f%% / 峰 %.1f%%", cpuStats.avg, cpuStats.max),
+                            secondaryLabel: "GPU",
+                            secondaryColor: theme.accentGreen,
+                            secondaryStats: String(format: "均 %.1f%% / 峰 %.1f%%", gpuStats.avg, gpuStats.max),
+                            bucketCount: cpuStats.count,
+                            isLongRangeAccumulating: isLongRangeAccumulating
+                        )
+
+                        // Windows Task Manager "Logical Processors" 7×2 mini line-graph tile grid
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text("全核实时曲线格 (\(cores.count)C)")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(theme.textMuted)
+                                Spacer()
+                                HStack(spacing: 10) {
+                                    memLegendDot("E-Core", color: theme.accentGreen)
+                                    memLegendDot("P-Core", color: theme.accentBlue)
+                                }
+                            }
+
+                            LazyVGrid(columns: coreCols, spacing: 5) {
+                                ForEach(Array(cores.prefix(14).enumerated()), id: \.offset) { idx, pct in
+                                    let isE = idx < eCount
+                                    let coreLabel = "\(isE ? "E" : "P")\(isE ? idx : (idx - eCount))"
+                                    CoreLineGraphTile(
+                                        label: coreLabel,
+                                        values: controller.coreHistorySeries(at: idx, fallback: pct),
+                                        currentPercent: pct,
+                                        strokeColor: isE ? theme.accentGreen : theme.accentBlue,
+                                        theme: theme,
+                                        height: 36,
+                                        showPercent: true
+                                    )
+                                }
+                            }
+                        }
+                        .padding(.top, 2)
+
+                        kvLine("性能核 / 能效核", String(format: "P %.1f%% · E %.1f%%", snap.cpu.pCorePercent, snap.cpu.eCorePercent))
+                        kvLine("User / System / Idle", String(format: "%.1f%% / %.1f%% / %.1f%%", snap.cpu.userPercent, snap.cpu.systemPercent, snap.cpu.idlePercent))
+                        kvLine("Load Avg (1/5/15m)", String(format: "%.2f · %.2f · %.2f", snap.cpu.loadAverage1m, snap.cpu.loadAverage5m, snap.cpu.loadAverage15m))
+                        kvLine("GPU 显存 / 功耗", String(format: "%@ · %.1f W", ByteFormatter.formatBytes(snap.gpu.inUseMemoryBytes), snap.power.gpuWatts))
+                    }
+
+                    sectionCard("统一内存 (\(totalMemGB) GB)", trailing: String(format: "%.1f GB (%d%%)", usedMemGB, Int(round((usedMemGB / Double(max(1, totalMemGB))) * 100))), fillHeight: true) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(String(format: "%.1f", usedMemGB))
+                                .font(.system(size: 24, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(theme.textPrimary)
+                                .monospacedDigit()
+                            Text("/ \(totalMemGB) GB")
+                                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                                .foregroundStyle(theme.textMuted)
+                            Spacer()
+                            Text(snap.memory.pressure.rawValue.uppercased())
+                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(snap.memory.pressure == .critical ? theme.accentRed : theme.accentGreen)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background((snap.memory.pressure == .critical ? theme.accentRed : theme.accentGreen).opacity(0.14))
+                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        }
+                        .padding(.vertical, 2)
+
+                        MemoryStackedBarView(
+                            activeRatio: Double(snap.memory.activeBytes) / totalMem,
+                            wiredRatio: Double(snap.memory.wiredBytes) / totalMem,
+                            compressedRatio: Double(snap.memory.compressedBytes) / totalMem,
+                            theme: theme
+                        )
+
+                        HStack(spacing: 12) {
+                            memLegendDot("活跃", color: theme.accentBlue)
+                            memLegendDot("联动", color: theme.accentAmber)
+                            memLegendDot("压缩", color: theme.accentComp)
+                            Spacer()
+                            let freeBytes = snap.memory.totalBytes > snap.memory.usedBytes ? (snap.memory.totalBytes - snap.memory.usedBytes) : 0
+                            Text("可用 \(ByteFormatter.formatBytes(freeBytes))")
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(theme.textMuted)
+                        }
+
+                        DualTelemetryLineChart(
+                            primary: memSeries.isEmpty ? [currentMemPct] : memSeries,
+                            maxVal: 100,
+                            primaryColor: theme.accentBlue,
+                            theme: theme,
+                            height: 54,
+                            timestamps: timestamps,
+                            primaryLabel: "内存",
+                            unit: "%",
+                            range: range
+                        )
+
+                        historyStatsFooter(
+                            primaryLabel: "内存占用(\(range.displayLabel))",
+                            primaryColor: theme.accentBlue,
+                            primaryStats: String(format: "均值 %.1f%% · 峰值 %.1f%%", memStats.avg, memStats.max),
+                            bucketCount: memStats.count,
+                            isLongRangeAccumulating: isLongRangeAccumulating
+                        )
+
+                        kvLine("Active (活跃)", ByteFormatter.formatBytes(snap.memory.activeBytes))
+                        kvLine("Wired (联动)", ByteFormatter.formatBytes(snap.memory.wiredBytes))
+                        kvLine("Compressed (压缩)", ByteFormatter.formatBytes(snap.memory.compressedBytes))
+                        kvLine("Swap 交换区", ByteFormatter.formatBytes(snap.memory.swapUsedBytes))
+                        kvLine("Page-in / Page-out", "\(snap.memory.pageIns) / \(snap.memory.pageOuts)")
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                // Row 2: Multi-Category Hardware Sensor Deck + Interactive Fan Speed & Custom Curve Card (Equal Width & Height)
+                HStack(alignment: .top, spacing: 16) {
+                    let filteredSensors = snap.sensors.filter { selectedSensorFilter.matches($0) }
+                    sectionCard("多域硬件传感器", trailing: String(format: "%.0f°C · %.1f W", snap.thermal.socCelsius, snap.power.totalWatts), fillHeight: true) {
+                        DualTelemetryLineChart(
+                            primary: tempSeries.isEmpty ? [snap.thermal.socCelsius] : tempSeries,
+                            secondary: wattSeries.isEmpty ? [snap.power.totalWatts] : wattSeries,
+                            maxVal: max(100.0, max(tempStats.max, wattStats.max) * 1.1),
+                            primaryColor: theme.accentAmber,
+                            secondaryColor: theme.accentBlue,
+                            theme: theme,
+                            height: 52,
+                            timestamps: timestamps,
+                            primaryLabel: "温度",
+                            secondaryLabel: "功耗",
+                            unit: "°C",
+                            secondaryUnit: "W",
+                            range: range
+                        )
+                        historyStatsFooter(
+                            primaryLabel: "温度",
+                            primaryColor: theme.accentAmber,
+                            primaryStats: String(format: "均 %.0f°C/峰 %.0f°C", tempStats.avg, tempStats.max),
+                            secondaryLabel: "功耗",
+                            secondaryColor: theme.accentBlue,
+                            secondaryStats: String(format: "均 %.1fW/峰 %.1fW", wattStats.avg, wattStats.max),
+                            bucketCount: tempStats.count,
+                            isLongRangeAccumulating: isLongRangeAccumulating
+                        )
+
+                        // Sensor Category Filter Pills
+                        HStack(spacing: 4) {
+                            ForEach(SensorCategoryFilter.allCases) { filter in
+                                let active = selectedSensorFilter == filter
+                                Button {
+                                    selectedSensorFilter = filter
+                                } label: {
+                                    Text(filter.rawValue)
+                                        .font(.system(size: 11, weight: active ? .semibold : .medium))
+                                        .foregroundStyle(active ? theme.textPrimary : theme.textSecondary)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 4.5)
+                                        .background(active ? theme.segActiveBg : Color.clear)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .pawInteractive(cornerRadius: 6, hoverOpacity: active ? 0.04 : 0.09)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Spacer(minLength: 4)
+                            Text("\(filteredSensors.count) 项")
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(theme.textMuted)
+                        }
+                        .padding(3)
+                        .background(theme.segmentedBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderSubtle, lineWidth: 1))
+
+                        // Sensor Rows with Monospaced Readout + Compact Pixel-LED Heat/Load Bar
+                        VStack(spacing: 6) {
+                            ForEach(filteredSensors) { sensor in
+                                let (prog, col) = SensorReadingStyle.progressAndColor(sensor, theme: theme)
+                                HStack(spacing: 8) {
+                                    Text(sensor.label)
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(theme.textSecondary)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 6)
+                                    PixelSegmentBar(
+                                        progress: prog,
+                                        segments: 8,
+                                        activeColor: col,
+                                        trackColor: theme.controlBg,
+                                        height: 5,
+                                        spacing: 1.5
+                                    )
+                                    .frame(width: 68)
+                                    Text(SensorReadingStyle.formattedValue(sensor))
+                                        .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(theme.textPrimary)
+                                        .monospacedDigit()
+                                        .frame(width: 72, alignment: .trailing)
+                                }
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(theme.rowBg)
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            }
+                        }
+
+                        Divider().opacity(0.35)
+                        kvLine("今日预估电费", controller.todayCostFormatted, color: theme.accentAmber)
+                    }
+
+                    // Dedicated Interactive Fan Speed & Temperature-Curve Card
+                    sectionCard("风扇速率与温控曲线", trailing: "\(controller.fanControlState.mode.displayName) · \(Int(round(controller.activeFanTargetPercent)))%", fillHeight: true) {
+                        // Mode Switcher: 系统自动 / 手动定速 / 温控曲线
+                        HStack(spacing: 4) {
+                            ForEach(FanControlMode.allCases) { mode in
+                                let active = controller.fanControlState.mode == mode
+                                Button {
+                                    controller.fanControlState.mode = mode
+                                } label: {
+                                    Text(mode.displayName)
+                                        .font(.system(size: 11.5, weight: active ? .semibold : .medium))
+                                        .foregroundStyle(active ? theme.textPrimary : theme.textSecondary)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 5.5)
+                                        .background(active ? theme.segActiveBg : Color.clear)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .pawInteractive(cornerRadius: 6, hoverOpacity: active ? 0.04 : 0.09)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(3)
+                        .background(theme.segmentedBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderSubtle, lineWidth: 1))
+
+                        // Per-Fan Live Readout Rows
+                        if snap.fans.isEmpty {
+                            HStack {
+                                Text("当前设备无内置风扇（被动静音散热）")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(theme.textMuted)
+                                Spacer()
+                                Text("0 RPM")
+                                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(theme.textSecondary)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(theme.rowBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        } else {
+                            VStack(spacing: 8) {
+                                ForEach(snap.fans) { fan in
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        HStack(spacing: 6) {
+                                            Text(fan.name)
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .foregroundStyle(theme.textPrimary)
+                                            Text("\(fan.minRpm)–\(fan.maxRpm) RPM")
+                                                .font(.system(size: 10, design: .monospaced))
+                                                .foregroundStyle(theme.textMuted)
+                                            Spacer()
+                                            Text("\(fan.currentRpm) RPM")
+                                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                                .foregroundStyle(theme.accentGreen)
+                                                .monospacedDigit()
+                                            if let target = fan.targetRpm, controller.fanControlState.mode != .auto {
+                                                Text("→ 目标 \(target)")
+                                                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                                    .foregroundStyle(theme.accentBlue)
+                                                    .monospacedDigit()
+                                            }
+                                        }
+                                        PixelSegmentBar(
+                                            progress: fan.speedPercent / 100.0,
+                                            segments: 20,
+                                            activeColor: controller.fanControlState.mode == .auto ? theme.accentGreen : theme.accentBlue,
+                                            trackColor: theme.controlBg,
+                                            height: 6,
+                                            spacing: 2
+                                        )
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 8)
+                                    .background(theme.rowBg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderSubtle, lineWidth: 1))
+                                }
+                            }
+                        }
+
+                        // Mode-Specific Interactive Controls
+                        switch controller.fanControlState.mode {
+                        case .auto:
+                            VStack(alignment: .leading, spacing: 8) {
+                                FanCurveInteractiveCanvas(
+                                    points: controller.fanControlState.curvePoints,
+                                    currentTempCelsius: snap.thermal.socCelsius,
+                                    evaluatedSpeedPercent: controller.fanEngine.evaluateCurvePercent(
+                                        tempCelsius: snap.thermal.socCelsius,
+                                        points: controller.fanControlState.curvePoints
+                                    ),
+                                    theme: theme,
+                                    height: 112,
+                                    interactive: false
+                                )
+                                Text("当前由 macOS SMC 自动调度散热风扇；切换「手动定速」或「温控曲线」即可实时自定义目标转速。")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(theme.textMuted)
+                            }
+
+                        case .manual:
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack {
+                                    Text("手动定速目标")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(theme.textSecondary)
+                                    Spacer()
+                                    Text(String(format: "%.0f%%", controller.fanControlState.manualPercent))
+                                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(theme.accentBlue)
+                                        .monospacedDigit()
+                                }
+
+                                Slider(
+                                    value: Binding(
+                                        get: { controller.fanControlState.manualPercent },
+                                        set: { controller.fanControlState.manualPercent = round($0) }
+                                    ),
+                                    in: 0...100,
+                                    step: 1
+                                )
+                                .tint(theme.accentBlue)
+
+                                HStack(spacing: 8) {
+                                    fanManualPresetPill("静音 25%", pct: 25)
+                                    fanManualPresetPill("均衡 55%", pct: 55)
+                                    fanManualPresetPill("满速 100%", pct: 100)
+                                }
+                            }
+                            .padding(10)
+                            .background(theme.rowBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderSubtle, lineWidth: 1))
+
+                        case .curve:
+                            VStack(alignment: .leading, spacing: 8) {
+                                // Curve Preset Pills
+                                HStack(spacing: 6) {
+                                    Text("曲线预设")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(theme.textMuted)
+                                    Spacer()
+                                    ForEach(FanCurvePreset.allPresets) { preset in
+                                        let matches = controller.fanControlState.curvePoints == preset.points
+                                        Button {
+                                            controller.applyFanCurvePreset(preset)
+                                        } label: {
+                                            Text(preset.name)
+                                                .font(.system(size: 11, weight: matches ? .semibold : .medium))
+                                                .foregroundStyle(matches ? theme.pillActiveText : theme.textSecondary)
+                                                .padding(.horizontal, 9)
+                                                .padding(.vertical, 4)
+                                                .background(matches ? theme.pillActiveBg : theme.rowBg)
+                                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(matches ? theme.pillActiveBg : theme.borderDefault, lineWidth: 1))
+                                                .pawInteractive(cornerRadius: 6, hoverOpacity: matches ? 0.05 : 0.10)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+
+                                // Interactive Draggable 4-Point Curve Canvas
+                                FanCurveInteractiveCanvas(
+                                    points: controller.fanControlState.curvePoints,
+                                    currentTempCelsius: snap.thermal.socCelsius,
+                                    evaluatedSpeedPercent: controller.fanEngine.evaluateCurvePercent(
+                                        tempCelsius: snap.thermal.socCelsius,
+                                        points: controller.fanControlState.curvePoints
+                                    ),
+                                    theme: theme,
+                                    height: 152,
+                                    interactive: true,
+                                    onUpdatePoint: { id, temp, pct in
+                                        controller.updateFanCurvePoint(id: id, tempCelsius: temp, speedPercent: pct)
+                                    }
+                                )
+
+                                // Compact 4-Point Readout Strip
+                                let sortedPts = controller.fanControlState.curvePoints.sorted { $0.tempCelsius < $1.tempCelsius }
+                                HStack(spacing: 6) {
+                                    ForEach(sortedPts) { pt in
+                                        Text(String(format: "%.0f°→%.0f%%", pt.tempCelsius, pt.speedPercent))
+                                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                            .foregroundStyle(theme.textPrimary)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 4)
+                                            .background(theme.rowBg)
+                                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                            .overlay(RoundedRectangle(cornerRadius: 5).stroke(theme.borderSubtle, lineWidth: 1))
+                                    }
+                                }
+                            }
+                        }
+
+                        // Optional Fan Helper Onboarding / Live SMC Status Footer
+                        if controller.isFanHelperReady {
+                            HStack(spacing: 8) {
+                                RoundedRectangle(cornerRadius: 1.5)
+                                    .fill(controller.fanControlState.mode == .auto ? theme.accentGreen : theme.accentBlue)
+                                    .frame(width: 6, height: 6)
+                                Text(controller.fanStatusMessage)
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundStyle(theme.textMuted)
+                                    .lineLimit(1)
+                                Spacer()
+                                Text(String(format: "SoC %.1f°C", snap.thermal.socCelsius))
+                                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                    .foregroundStyle(theme.textSecondary)
+                                let uninstalling = controller.fanHelperStatus == .uninstalling
+                                Button {
+                                    controller.uninstallFanHelper()
+                                } label: {
+                                    Text(uninstalling ? "卸载中..." : "卸载 Helper")
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(theme.textMuted)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 3)
+                                        .background(theme.rowBg)
+                                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(theme.borderSubtle, lineWidth: 1))
+                                        .pawInteractive(cornerRadius: 5, hoverOpacity: 0.10)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(uninstalling)
+                            }
+                        } else {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("需要安装 PawStat Fan Helper 以实时调节风扇转速")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(theme.textPrimary)
+                                    Text(controller.fanHelperNotice ?? "可选组件，不影响其他监控；仅用于写入 AppleSMC，退出 30 秒自动恢复系统温控")
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(controller.fanHelperNotice != nil ? theme.accentAmber : theme.textMuted)
+                                        .lineLimit(2)
+                                }
+                                Spacer(minLength: 6)
+                                let busy = controller.fanHelperStatus == .installing
+                                windowPill(busy ? "安装中..." : "安装 Helper", active: true) {
+                                    if !busy {
+                                        controller.installFanHelper()
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(theme.rowBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .stroke(theme.borderDefault, lineWidth: 1)
+                            )
+                        }
+                    }
+                    .onAppear {
+                        controller.refreshFanHelperStatus()
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                // Row 3: Battery & Bluetooth Power + Network & Disks (Strictly Equal Width & Height)
+                HStack(alignment: .top, spacing: 16) {
+                    sectionCard("电池与外设电源", trailing: snap.battery.map { "\($0.chargePercent)%" } ?? "AC 供电", fillHeight: true) {
+                        if let bat = snap.battery {
+                            let batSeries = controller.historySeries(for: range, metric: \.batteryPercent)
+                            let batStats = controller.historySummary(for: range, metric: \.batteryPercent)
+                            DualTelemetryLineChart(
+                                primary: batSeries.isEmpty ? [Double(bat.chargePercent)] : batSeries,
+                                maxVal: 100,
+                                primaryColor: theme.accentGreen,
+                                theme: theme,
+                                height: 48,
+                                timestamps: timestamps,
+                                primaryLabel: "电量",
+                                unit: "%",
+                                range: range
+                            )
+                            historyStatsFooter(
+                                primaryLabel: "电量",
+                                primaryColor: theme.accentGreen,
+                                primaryStats: String(format: "均 %.0f%% / 峰 %.0f%%", batStats.avg, batStats.max),
+                                bucketCount: batStats.count,
+                                isLongRangeAccumulating: isLongRangeAccumulating
+                            )
+                            kvLine("充电状态", bat.isCharging ? "充电中" : (bat.isPluggedIn ? "已接通电源" : "电池放电中"), color: bat.isCharging ? theme.accentGreen : nil)
+                            kvLine("充放电功率", String(format: "%.1f W", bat.wattage))
+                            if let mins = bat.timeRemainingMinutes {
+                                kvLine("预计剩余时间", "\(mins / 60) 小时 \(mins % 60) 分")
+                            }
+                            kvLine("电池健康 / 循环", "\(bat.healthPercent)% · \(bat.cycleCount) 次")
+                            if let adapter = bat.adapterWatts {
+                                kvLine("外接电源功率", "\(adapter) W")
+                            }
+                            if let batTemp = bat.temperatureCelsius {
+                                kvLine("电池温度", String(format: "%.1f °C", batTemp))
+                            }
+                        } else {
+                            DualTelemetryLineChart(
+                                primary: wattSeries.isEmpty ? [snap.power.totalWatts] : wattSeries,
+                                maxVal: max(40.0, wattStats.max * 1.2),
+                                primaryColor: theme.accentAmber,
+                                theme: theme,
+                                height: 48,
+                                timestamps: timestamps,
+                                primaryLabel: "功耗",
+                                unit: "W",
+                                range: range
+                            )
+                            historyStatsFooter(
+                                primaryLabel: "AC 功耗",
+                                primaryColor: theme.accentAmber,
+                                primaryStats: String(format: "均 %.1fW / 峰 %.1fW", wattStats.avg, wattStats.max),
+                                bucketCount: wattStats.count,
+                                isLongRangeAccumulating: isLongRangeAccumulating
+                            )
+                            kvLine("供电方式", "桌面主机 (常亮 AC)")
+                        }
+                        if !snap.bluetoothDevices.isEmpty {
+                            Divider().opacity(0.4)
+                            HStack(spacing: 6) {
+                                Text("蓝牙外设")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(theme.textMuted)
+                                Spacer()
+                                Text("\(snap.bluetoothDevices.count) 台已连接")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(theme.textMuted)
+                            }
+                            VStack(spacing: 7) {
+                                ForEach(snap.bluetoothDevices) { dev in
+                                    BluetoothPeripheralRowView(device: dev, theme: theme, compact: false)
+                                }
+                            }
+                        }
+                    }
+
+                    sectionCard("网络与磁盘存储", trailing: snap.network.activeInterface, fillHeight: true) {
+                        DualTelemetryLineChart(
+                            primary: rxSeries.isEmpty ? [Double(snap.network.rxBytesPerSec) / 1024.0] : rxSeries,
+                            secondary: txSeries.isEmpty ? [Double(snap.network.txBytesPerSec) / 1024.0] : txSeries,
+                            maxVal: netMaxKBps,
+                            primaryColor: theme.accentBlue,
+                            secondaryColor: theme.accentGreen,
+                            theme: theme,
+                            height: 48,
+                            timestamps: timestamps,
+                            primaryLabel: "↓",
+                            secondaryLabel: "↑",
+                            formatAsSpeedKBps: true,
+                            range: range
+                        )
+                        historyStatsFooter(
+                            primaryLabel: "↓下载",
+                            primaryColor: theme.accentBlue,
+                            primaryStats: "均 \(ByteFormatter.formatSpeed(UInt64(max(0, rxStats.avg * 1024.0))))/峰 \(ByteFormatter.formatSpeed(UInt64(max(0, rxStats.max * 1024.0))))",
+                            secondaryLabel: "↑上传",
+                            secondaryColor: theme.accentGreen,
+                            secondaryStats: "峰 \(ByteFormatter.formatSpeed(UInt64(max(0, txStats.max * 1024.0))))",
+                            bucketCount: rxStats.count,
+                            isLongRangeAccumulating: isLongRangeAccumulating
+                        )
+                        kvLine("实时网速", "↓\(ByteFormatter.formatSpeed(snap.network.rxBytesPerSec)) ↑\(ByteFormatter.formatSpeed(snap.network.txBytesPerSec))")
+                        kvLine("会话累计流量", "↓\(ByteFormatter.formatBytes(snap.network.totalRxBytes)) ↑\(ByteFormatter.formatBytes(snap.network.totalTxBytes))")
+                        kvLine("LAN IP", snap.network.lanIp)
+                        if let ts = snap.network.tailscaleIp {
+                            kvLine("Tailscale IP", ts, color: theme.accentBlue)
+                        }
+                        Divider().opacity(0.4)
+                        ForEach(snap.volumes) { vol in
+                            kvLine(vol.name + (vol.isExternal ? " (外接)" : ""), "余 \(ByteFormatter.formatBytes(vol.freeBytes)) / \(ByteFormatter.formatBytes(vol.totalBytes))")
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                // Row 4: Full-Featured Process & AI Monitor Explorer (Top 10/15/25, Search, Sort, App Grouping)
+                let displayedProcs = controller.displayedProcesses(searchQuery: processSearchText)
+                let maxProcCpu = max(100.0, displayedProcs.map(\.cpuPercent).max() ?? 100.0)
+                let maxProcMem = max(Double(snap.memory.totalBytes) * 0.25, Double(displayedProcs.map(\.memoryBytes).max() ?? 1))
+
+                sectionCard("进程与 AI 监控", trailing: "显示 \(displayedProcs.count) / 共 \(snap.topProcesses.count) · 在线 \(ByteFormatter.formatUptime(snap.uptimeSeconds))") {
+                    // Process Explorer Toolbar: Search + Sort + Group Toggle + Limit Pills
+                    HStack(spacing: 10) {
+                        // Compact Search Field
+                        HStack(spacing: 6) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 11))
+                                .foregroundStyle(theme.textMuted)
+                            TextField("搜索进程 / PID...", text: $processSearchText)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(theme.textPrimary)
+                            if !processSearchText.isEmpty {
+                                Button {
+                                    processSearchText = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(theme.textMuted)
+                                        .pawInteractive(cornerRadius: 6, hoverOpacity: 0.12)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5.5)
+                        .frame(width: 210)
+                        .background(theme.rowBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(theme.borderDefault, lineWidth: 1))
+
+                        // Sort Switcher: 按内存 / 按 CPU
+                        HStack(spacing: 3) {
+                            ForEach(ProcessSortMode.allCases) { mode in
+                                let active = controller.processSortMode == mode
+                                Button {
+                                    controller.processSortMode = mode
+                                } label: {
+                                    Text(mode.displayName)
+                                        .font(.system(size: 11, weight: active ? .semibold : .medium))
+                                        .foregroundStyle(active ? theme.textPrimary : theme.textSecondary)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(active ? theme.segActiveBg : Color.clear)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .pawInteractive(cornerRadius: 6, hoverOpacity: active ? 0.04 : 0.09)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(3)
+                        .background(theme.segmentedBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderSubtle, lineWidth: 1))
+
+                        // Grouping Switcher: 按应用合并 / 逐进程
+                        HStack(spacing: 3) {
+                            ForEach([true, false], id: \.self) { grouped in
+                                let active = controller.groupProcessesByApp == grouped
+                                Button {
+                                    controller.groupProcessesByApp = grouped
+                                } label: {
+                                    Text(grouped ? "按应用合并" : "逐进程")
+                                        .font(.system(size: 11, weight: active ? .semibold : .medium))
+                                        .foregroundStyle(active ? theme.textPrimary : theme.textSecondary)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(active ? theme.segActiveBg : Color.clear)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .pawInteractive(cornerRadius: 6, hoverOpacity: active ? 0.04 : 0.09)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(3)
+                        .background(theme.segmentedBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderSubtle, lineWidth: 1))
+
+                        Spacer(minLength: 4)
+
+                        // Display Limit Pills: 10 / 15 / 25
+                        HStack(spacing: 3) {
+                            ForEach([10, 15, 25], id: \.self) { count in
+                                let active = controller.processDisplayLimit == count
+                                Button {
+                                    controller.processDisplayLimit = count
+                                } label: {
+                                    Text("Top \(count)")
+                                        .font(.system(size: 11, weight: active ? .semibold : .medium, design: .monospaced))
+                                        .foregroundStyle(active ? theme.textPrimary : theme.textSecondary)
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 5)
+                                        .background(active ? theme.segActiveBg : Color.clear)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .pawInteractive(cornerRadius: 6, hoverOpacity: active ? 0.04 : 0.09)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(3)
+                        .background(theme.segmentedBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderSubtle, lineWidth: 1))
+                    }
+
+                    if displayedProcs.isEmpty {
+                        HStack {
+                            Spacer()
+                            Text("未找到匹配「\(processSearchText)」的活跃进程")
+                                .font(.system(size: 12))
+                                .foregroundStyle(theme.textMuted)
+                                .padding(.vertical, 14)
+                            Spacer()
+                        }
+                        .background(theme.rowBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                    } else {
+                        VStack(spacing: 6) {
+                            ForEach(displayedProcs) { proc in
+                                let barProgress: Double = controller.processSortMode == .cpu
+                                    ? min(1.0, max(0.04, proc.cpuPercent / maxProcCpu))
+                                    : min(1.0, max(0.04, Double(proc.memoryBytes) / maxProcMem))
+                                let barColor: Color = controller.processSortMode == .cpu ? theme.accentBlue : theme.accentGreen
+
+                                HStack(spacing: 10) {
+                                    Text(proc.label)
+                                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(theme.textPrimary)
+                                        .lineLimit(1)
+
+                                    if proc.isGrouped && proc.processCount > 1 {
+                                        Text("×\(proc.processCount)")
+                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                            .foregroundStyle(theme.accentBlue)
+                                            .padding(.horizontal, 5.5)
+                                            .padding(.vertical, 1.5)
+                                            .background(theme.accentBlue.opacity(0.14))
+                                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                    } else if !proc.isGrouped {
+                                        Text("PID \(proc.pid) · \(proc.executableName)")
+                                            .font(.system(size: 10.5, design: .monospaced))
+                                            .foregroundStyle(theme.textMuted)
+                                            .lineLimit(1)
+                                    }
+
+                                    Spacer(minLength: 8)
+
+                                    PixelSegmentBar(
+                                        progress: barProgress,
+                                        segments: 10,
+                                        activeColor: barColor,
+                                        trackColor: theme.controlBg,
+                                        height: 5.5,
+                                        spacing: 1.5
+                                    )
+                                    .frame(width: 82)
+
+                                    Text(String(format: "%.1f%%", proc.cpuPercent))
+                                        .font(.system(size: 12, weight: controller.processSortMode == .cpu ? .semibold : .regular, design: .monospaced))
+                                        .foregroundStyle(controller.processSortMode == .cpu ? theme.accentBlue : theme.textSecondary)
+                                        .monospacedDigit()
+                                        .frame(width: 58, alignment: .trailing)
+
+                                    Text(ByteFormatter.formatBytes(proc.memoryBytes))
+                                        .font(.system(size: 12, weight: controller.processSortMode == .memory ? .semibold : .regular, design: .monospaced))
+                                        .foregroundStyle(controller.processSortMode == .memory ? theme.textPrimary : theme.textSecondary)
+                                        .monospacedDigit()
+                                        .frame(width: 78, alignment: .trailing)
+
+                                    // Lightweight Process Quick Actions: Copy PID / Reveal in Finder / Gentle Quit
+                                    HStack(spacing: 4) {
+                                        miniIconBtn("number") {
+                                            controller.copyProcessPID(pid: proc.pid)
+                                        }
+                                        .help("拷贝 PID \(proc.pid)")
+
+                                        miniIconBtn("folder") {
+                                            controller.revealProcessInFinder(pid: proc.pid)
+                                        }
+                                        .help("在访达中定位")
+
+                                        miniIconBtn("power") {
+                                            pendingTerminateProcess = proc
+                                        }
+                                        .help("温和退出 \(proc.label)")
+                                    }
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(theme.rowBg)
+                                .clipShape(RoundedRectangle(cornerRadius: 7))
+                                .overlay(RoundedRectangle(cornerRadius: 7).stroke(theme.borderSubtle, lineWidth: 1))
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(20)
+            .pawThinOverlayScroll()
+        }
+        .scrollIndicators(.automatic)
+    }
+
+    private func fanManualPresetPill(_ title: String, pct: Double) -> some View {
+        let active = abs(controller.fanControlState.manualPercent - pct) < 1.0
+        return Button {
+            controller.fanControlState.mode = .manual
+            controller.fanControlState.manualPercent = pct
+        } label: {
+            Text(title)
+                .font(.system(size: 11, weight: active ? .semibold : .medium))
+                .foregroundStyle(active ? theme.pillActiveText : theme.textSecondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 5)
+                .background(active ? theme.pillActiveBg : theme.cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(active ? theme.pillActiveBg : theme.borderDefault, lineWidth: 1))
+                .pawInteractive(cornerRadius: 6, hoverOpacity: active ? 0.05 : 0.10)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func historyStatsFooter(
+        primaryLabel: String,
+        primaryColor: Color,
+        primaryStats: String,
+        secondaryLabel: String? = nil,
+        secondaryColor: Color? = nil,
+        secondaryStats: String? = nil,
+        bucketCount: Int,
+        isLongRangeAccumulating: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    RoundedRectangle(cornerRadius: 1.5).fill(primaryColor).frame(width: 6.5, height: 6.5)
+                    Text("\(primaryLabel) \(primaryStats)")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                if let secondaryLabel, let secondaryColor, let secondaryStats {
+                    Spacer(minLength: 4)
+                    HStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 1.5).fill(secondaryColor).frame(width: 6.5, height: 6.5)
+                        Text("\(secondaryLabel) \(secondaryStats)")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(theme.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                } else {
+                    Spacer(minLength: 4)
+                    if !isLongRangeAccumulating {
+                        Text("\(bucketCount) 采样点")
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(theme.textMuted)
+                    }
+                }
+            }
+            if isLongRangeAccumulating {
+                Text("持续后台记录中（已录 \(bucketCount) 桶）")
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(theme.textMuted)
+            }
+        }
+    }
+
+    // MARK: - PAGE 3: PET STUDIO (Warm Walnut × Parchment Pixel Workshop)
+
+    private var studioOuterBg: Color {
+        theme.isDark ? Color(hex: 0x261E18) : Color(hex: 0xF7EEDB)
+    }
+
+    private var studioCardBg: Color {
+        theme.isDark ? Color(hex: 0x32261F) : Color(hex: 0xFFFDF7)
+    }
+
+    private var studioWoodBorder: Color {
+        theme.isDark ? Color(hex: 0x6B4A33) : Color(hex: 0xB88B63)
+    }
+
+    private var studioInkPrimary: Color {
+        theme.isDark ? Color(hex: 0xFEF3C7) : Color(hex: 0x2B1C12)
+    }
+
+    private var studioInkSecondary: Color {
+        theme.isDark ? Color(hex: 0xD9C2A8) : Color(hex: 0x5C402B)
+    }
+
+    private var petStudioPage: some View {
+        let filteredPresets = PetGenome.allPresets.filter { presetSpeciesFilter.matches($0) }
+        let patternOptions: [(String, String)] = [
+            ("solid", "纯色"),
+            ("tabby_bicolor", "虎斑双色"),
+            ("bicolor", "双色"),
+            ("calico", "三花"),
+            ("tuxedo", "奶牛"),
+            ("seal_point", "暹罗"),
+            ("silver_tabby", "背纹")
+        ]
+
+        return ScrollView {
+            VStack(spacing: 18) {
+                PetPhotoCustomizationSection(controller: controller, theme: theme)
+
+                HStack(alignment: .top, spacing: 20) {
+                // Left: Live Cozy Fitting Stage + Mini Duty Badge + 14 Presets
+                VStack(spacing: 16) {
+                    // 1. 「暖屋定妆台」 Live Full-Body Fitting Stage
+                    VStack(spacing: 0) {
+                        HStack(spacing: 8) {
+                            if let pawIcon = ShopPixelAssetCache.navIconImage(for: "petStudio") {
+                                Image(nsImage: pawIcon)
+                                    .interpolation(.none)
+                                    .resizable()
+                                    .frame(width: 16, height: 16)
+                            }
+                            Text("暖屋定妆台")
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundStyle(Color(hex: 0xFEF3C7))
+                            Text("PET ATELIER")
+                                .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(Color(hex: 0xFDE68A))
+                                .padding(.horizontal, 5.5)
+                                .padding(.vertical, 2)
+                                .background(Color(hex: 0x5A3A24))
+                                .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                                        .stroke(Color(hex: 0xD9A05B).opacity(0.6), lineWidth: 1)
+                                )
+                            Spacer()
+                            Text(controller.genome.name)
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .foregroundStyle(Color(hex: 0xFDE68A))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2.5)
+                                .background(Color(hex: 0x5A3A24))
+                                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .stroke(Color(hex: 0xD9A05B).opacity(0.6), lineWidth: 1)
+                                )
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(hex: 0x452A1B), Color(hex: 0x2E1B11)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .overlay(alignment: .bottom) {
+                            Rectangle().fill(Color(hex: 0x8A5A36)).frame(height: 1.5)
+                        }
+
+                        VStack(spacing: 12) {
+                            // 72×56 Nearest-Neighbor Full-Body Cozy Fitting Stage (edge-to-edge walnut frame, zero side pillars)
+                            if let stageCG = ShopPixelRenderer.renderStudioStageCGImage(
+                                genome: controller.genome,
+                                state: controller.snapshot.petActivityState
+                            ) {
+                                Image(nsImage: NSImage(cgImage: stageCG, size: NSSize(width: stageCG.width, height: stageCG.height)))
+                                    .interpolation(.none)
+                                    .resizable()
+                                    .aspectRatio(72.0 / 56.0, contentMode: .fit)
+                                    .frame(maxWidth: .infinity)
+                                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .stroke(Color(hex: 0x5A3A24), lineWidth: 2)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .stroke(Color(hex: 0xD9A05B).opacity(0.45), lineWidth: 1)
+                                            .padding(1)
+                                    )
+                            }
+
+                            // Mini Duty Badge + Traits + Quick Pixel Actions
+                            HStack(spacing: 12) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(theme.isDark ? Color(hex: 0x1E140E) : Color(hex: 0xFFFDF7))
+                                        .frame(width: 56, height: 56)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                                .stroke(theme.isDark ? Color(hex: 0x9C6A43) : Color(hex: 0x5A3A24), lineWidth: 2)
+                                        )
+                                    if let cg = DutyBadgeRenderer.renderCGImage(genome: controller.genome, state: controller.snapshot.petActivityState) {
+                                        Image(nsImage: NSImage(cgImage: cg, size: NSSize(width: 50, height: 50)))
+                                            .interpolation(.none)
+                                            .resizable()
+                                            .frame(width: 50, height: 50)
+                                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                    }
+                                }
+
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text("\(controller.genome.name) · \(controller.genome.species.displayName)")
+                                        .font(.system(size: 13.5, weight: .bold))
+                                        .foregroundStyle(studioInkPrimary)
+                                    Text("\(controller.genome.bodyType.displayName) · \(controller.genome.eyeStyle.displayName) · \(controller.genome.earStyle.displayName)")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(theme.isDark ? Color(hex: 0xFBBF24) : Color(hex: 0xB45309))
+                                        .lineLimit(1)
+                                    HStack(spacing: 7) {
+                                        studioActionButton(copiedJSON ? "已复制 ✓" : "复制造型", highlighted: copiedJSON) {
+                                            if let data = try? JSONEncoder().encode(controller.genome),
+                                               let str = String(data: data, encoding: .utf8) {
+                                                NSPasteboard.general.clearContents()
+                                                NSPasteboard.general.setString(str, forType: .string)
+                                                copiedJSON = true
+                                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copiedJSON = false }
+                                            }
+                                        }
+                                        studioActionButton("恢复默认", highlighted: false) {
+                                            let base = PetGenome.allPresets.first(where: { $0.petId == controller.genome.petId }) ?? .orangeCat
+                                            controller.resetGenomeToPreset(base)
+                                        }
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(10)
+                            .background(studioCardBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(studioWoodBorder.opacity(0.8), lineWidth: 1.1))
+                        }
+                        .padding(14)
+                        .background(studioOuterBg)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(theme.isDark ? Color(hex: 0x6F482D) : Color(hex: 0x5A3A24), lineWidth: 1.8)
+                    )
+
+                    // 2. 14 小宠图鉴预设
+                    studioCard("暖屋小宠图鉴", trailing: "\(PetGenome.allPresets.count) 位小伙伴") {
+                        // Species Filter Recessed Wood Tray (全部 / 猫系 / 犬系 / 彩蛋)
+                        HStack(spacing: 3.5) {
+                            ForEach(PresetSpeciesFilter.allCases) { f in
+                                let active = presetSpeciesFilter == f
+                                Button {
+                                    presetSpeciesFilter = f
+                                } label: {
+                                    Text(f.rawValue)
+                                        .font(.system(size: 11, weight: active ? .bold : .semibold))
+                                        .foregroundStyle(active ? navActiveText : navInactiveText)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 5.5)
+                                        .background(active ? navActiveKeyBg : Color.clear)
+                                        .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                                        .overlay(alignment: .top) {
+                                            if active {
+                                                Rectangle()
+                                                    .fill(Color(hex: 0xF59E0B))
+                                                    .frame(height: 2)
+                                                    .padding(.horizontal, 4)
+                                            }
+                                        }
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                                .stroke(active ? navActiveKeyBorder : Color.clear, lineWidth: 1.1)
+                                        )
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                                .fill(active ? navActiveKeyShadow : Color.clear)
+                                                .offset(y: 1.5)
+                                        )
+                                        .pawInteractive(cornerRadius: 4.5, hoverOpacity: active ? 0.04 : 0.10)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, 3.5)
+                        .padding(.top, 3.5)
+                        .padding(.bottom, 5)
+                        .background(navTrayBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(navTrayBorder, lineWidth: 1.2))
+
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                            ForEach(filteredPresets) { preset in
+                                let active = controller.genome.petId == preset.petId
+                                Button {
+                                    controller.resetGenomeToPreset(preset)
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        if let cg = DutyBadgeRenderer.renderRoundedCGImage(genome: preset, state: .idle, pixelSize: 52, cornerRadiusRatio: 0.22) {
+                                            Image(nsImage: NSImage(cgImage: cg, size: NSSize(width: 28, height: 28)))
+                                                .interpolation(.none)
+                                                .resizable()
+                                                .frame(width: 28, height: 28)
+                                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                                        .stroke(active ? Color(hex: 0x92400E) : studioWoodBorder.opacity(0.7), lineWidth: 1)
+                                                )
+                                        }
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(preset.name)
+                                                .font(.system(size: 12, weight: active ? .bold : .semibold))
+                                                .foregroundStyle(active ? Color(hex: 0x3B2314) : studioInkPrimary)
+                                                .lineLimit(1)
+                                            Text(preset.species.displayName)
+                                                .font(.system(size: 10, weight: .medium))
+                                                .foregroundStyle(active ? Color(hex: 0x5A3316) : studioInkSecondary)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 7)
+                                    .background(active ? Color(hex: 0xFCD34D) : studioCardBg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    .overlay(alignment: .top) {
+                                        if active {
+                                            Rectangle()
+                                                .fill(Color(hex: 0xF59E0B))
+                                                .frame(height: 2)
+                                                .padding(.horizontal, 5)
+                                        }
+                                    }
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .stroke(active ? Color(hex: 0x92400E) : studioWoodBorder.opacity(0.8), lineWidth: active ? 1.5 : 1)
+                                    )
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .fill(active ? Color(hex: 0x5A3316) : (theme.isDark ? Color(hex: 0x140D09) : Color(hex: 0x8A5A36).opacity(0.25)))
+                                            .offset(y: 1.5)
+                                    )
+                                    .pawInteractive(cornerRadius: 7, hoverOpacity: active ? 0.05 : 0.10)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .frame(width: 400)
+
+                // Right: Warm Parchment Pixel Editors
+                VStack(spacing: 16) {
+                    studioCard("外观与五官", trailing: controller.genome.species.displayName) {
+                        HStack {
+                            Text("宠物昵称")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(studioInkSecondary)
+                            Spacer()
+                            TextField("给小伙伴起个名字", text: $controller.genome.name)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(studioInkPrimary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .frame(width: 196)
+                                .background(studioCardBg)
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .stroke(studioWoodBorder, lineWidth: 1.2)
+                                )
+                        }
+
+                        HStack {
+                            Text("物种骨架")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(studioInkSecondary)
+                            Spacer()
+                            studioOptionTray(
+                                options: PetSpecies.allCases.map { ($0, $0.displayName) },
+                                selection: $controller.genome.species
+                            )
+                        }
+
+                        HStack {
+                            Text("体型比例")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(studioInkSecondary)
+                            Spacer()
+                            studioOptionTray(
+                                options: PetBodyType.allCases.map { ($0, $0.displayName) },
+                                selection: $controller.genome.bodyType
+                            )
+                        }
+
+                        HStack {
+                            Text("眼型神态")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(studioInkSecondary)
+                            Spacer()
+                            studioOptionTray(
+                                options: PetEyeStyle.allCases.map { ($0, $0.displayName) },
+                                selection: $controller.genome.eyeStyle
+                            )
+                        }
+
+                        HStack {
+                            Text("耳朵形态")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(studioInkSecondary)
+                            Spacer()
+                            studioOptionTray(
+                                options: PetEarStyle.allCases.map { ($0, $0.displayName) },
+                                selection: $controller.genome.earStyle
+                            )
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("毛色花纹")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(studioInkSecondary)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 6)], spacing: 7) {
+                                ForEach(patternOptions, id: \.0) { code, label in
+                                    let active = controller.genome.pattern == code
+                                    Button {
+                                        let prevPattern = controller.genome.pattern
+                                        controller.genome.pattern = code
+                                        if code == "silver_tabby" {
+                                            controller.genome.markings.backStripes = true
+                                        } else if code == "solid" && (prevPattern == "silver_tabby" || prevPattern == "tabby_bicolor") {
+                                            controller.genome.markings.backStripes = false
+                                        }
+                                    } label: {
+                                        Text(label)
+                                            .font(.system(size: 11, weight: active ? .bold : .semibold))
+                                            .foregroundStyle(active ? Color(hex: 0x3B2314) : studioInkSecondary)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 6)
+                                            .background(active ? Color(hex: 0xFCD34D) : studioCardBg)
+                                            .clipShape(RoundedRectangle(cornerRadius: 5.5, style: .continuous))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                                                    .stroke(active ? Color(hex: 0x92400E) : studioWoodBorder.opacity(0.8), lineWidth: active ? 1.3 : 1)
+                                            )
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                                                    .fill(active ? Color(hex: 0x5A3316) : Color.clear)
+                                                    .offset(y: 1.5)
+                                            )
+                                            .pawInteractive(cornerRadius: 5.5, hoverOpacity: active ? 0.05 : 0.10)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+
+                    // 4 Wearable Accessory Slots
+                    studioCard("暖屋衣橱", trailing: "自由搭配") {
+                        VStack(alignment: .leading, spacing: 11) {
+                            wearableSlotRow(
+                                title: "头饰",
+                                options: PetHeadwear.allCases.map { ($0, $0.displayName) },
+                                selection: $controller.genome.accessories.headwear
+                            )
+                            wearableSlotRow(
+                                title: "眼饰",
+                                options: PetEyewear.allCases.map { ($0, $0.displayName) },
+                                selection: $controller.genome.accessories.eyewear
+                            )
+                            wearableSlotRow(
+                                title: "颈饰",
+                                options: PetNeckwear.allCases.map { ($0, $0.displayName) },
+                                selection: $controller.genome.accessories.neckwear
+                            )
+                            wearableSlotRow(
+                                title: "手持道具",
+                                options: PetHandProp.allCases.map { ($0, $0.displayName) },
+                                selection: $controller.genome.accessories.handProp
+                            )
+                        }
+                    }
+
+                    studioCard("毛色与小细节", trailing: "调色盘") {
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 9) {
+                            studioColorChip("主毛色", hex: $controller.genome.palette.primaryFur)
+                            studioColorChip("花纹色", hex: $controller.genome.palette.secondaryFur)
+                            studioColorChip("肚皮白毛", hex: $controller.genome.palette.bellyFur)
+                            studioColorChip(controller.genome.eyeStyle == .heterochromia ? "左眼瞳色" : "瞳色", hex: $controller.genome.palette.eyes)
+                            if controller.genome.eyeStyle == .heterochromia {
+                                studioColorChip("右眼异瞳", hex: $controller.genome.palette.secondaryEye)
+                            }
+                            studioColorChip("项圈色", hex: Binding(
+                                get: { controller.genome.palette.collar },
+                                set: { newHex in
+                                    controller.genome.palette.collar = newHex
+                                    if controller.genome.accessories.neckwear == .none {
+                                        controller.genome.accessories.neckwear = .bellCollar
+                                    }
+                                }
+                            ))
+                            studioColorChip("赛博墨镜", hex: Binding(
+                                get: { controller.genome.accessories.cyberVisorColor },
+                                set: { newHex in
+                                    controller.genome.accessories.cyberVisorColor = newHex
+                                    if controller.genome.accessories.eyewear != .cyberVisor {
+                                        controller.genome.accessories.eyewear = .cyberVisor
+                                    }
+                                }
+                            ))
+                        }
+
+                        Rectangle()
+                            .fill(studioWoodBorder.opacity(0.45))
+                            .frame(height: 1)
+
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 7) {
+                            studioToggleChip("四爪白袜", isOn: $controller.genome.markings.whitePaws)
+                            studioToggleChip("白尾尖", isOn: $controller.genome.markings.whiteTailTip)
+                            studioToggleChip("额头虎斑 M 纹", isOn: $controller.genome.markings.foreheadM)
+                            studioToggleChip("可爱腮红", isOn: $controller.genome.markings.blush)
+                            studioToggleChip("像素胡须", isOn: $controller.genome.markings.whiskers)
+                            studioToggleChip("白色围脖", isOn: $controller.genome.markings.whiteScarf)
+                            studioToggleChip("背部条纹", isOn: $controller.genome.markings.backStripes)
+                            studioToggleChip("项圈小铃铛", isOn: Binding(
+                                get: { controller.genome.accessories.collarBell },
+                                set: { isOn in
+                                    controller.genome.accessories.collarBell = isOn
+                                    if isOn && controller.genome.accessories.neckwear == .none {
+                                        controller.genome.accessories.neckwear = .bellCollar
+                                    }
+                                }
+                            ))
+                        }
+                    }
+                }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .padding(24)
+            .pawThinOverlayScroll()
+        }
+        .scrollIndicators(.automatic)
+        .background(theme.isDark ? Color(hex: 0x1B1410) : Color(hex: 0xF2E6D2))
+    }
+
+    private func studioCard<Content: View>(_ title: String, trailing: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundStyle(Color(hex: 0xFEF3C7))
+                Spacer()
+                Text(trailing)
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color(hex: 0xFDE68A))
+                    .padding(.horizontal, 7.5)
+                    .padding(.vertical, 2.5)
+                    .background(Color.black.opacity(0.24))
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Color(hex: 0xD9A05B).opacity(0.45), lineWidth: 0.9))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(
+                LinearGradient(
+                    colors: [Color(hex: 0x452A1B), Color(hex: 0x311D12)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color(hex: 0x8A5A36)).frame(height: 1.2)
+            }
+
+            VStack(alignment: .leading, spacing: 11) {
+                content()
+            }
+            .padding(15)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(studioOuterBg)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(theme.isDark ? Color(hex: 0x6F482D) : Color(hex: 0x5A3A24), lineWidth: 1.6)
+        )
+    }
+
+    private func studioActionButton(_ title: String, highlighted: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(highlighted ? Color(hex: 0x14532D) : studioInkPrimary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(highlighted ? Color(hex: 0xBBF7D0) : navActiveKeyBg)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .stroke(highlighted ? Color(hex: 0x15803D) : studioWoodBorder, lineWidth: 1.2)
+                )
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(highlighted ? Color(hex: 0x166534) : navActiveKeyShadow)
+                        .offset(y: 1.5)
+                )
+                .pawInteractive(cornerRadius: 5, hoverOpacity: 0.10)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func studioOptionTray<T: Hashable>(options: [(T, String)], selection: Binding<T>) -> some View {
+        HStack(spacing: 3) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, pair in
+                let active = selection.wrappedValue == pair.0
+                Button {
+                    selection.wrappedValue = pair.0
+                } label: {
+                    Text(pair.1)
+                        .font(.system(size: 11, weight: active ? .bold : .semibold))
+                        .foregroundStyle(active ? navActiveText : navInactiveText)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 9.5)
+                        .padding(.vertical, 5)
+                        .background(active ? navActiveKeyBg : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                        .overlay(alignment: .top) {
+                            if active {
+                                Rectangle()
+                                    .fill(Color(hex: 0xF59E0B))
+                                    .frame(height: 2)
+                                    .padding(.horizontal, 3)
+                            }
+                        }
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                .stroke(active ? navActiveKeyBorder : Color.clear, lineWidth: 1.1)
+                        )
+                        .background(
+                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                .fill(active ? navActiveKeyShadow : Color.clear)
+                                .offset(y: 1.5)
+                        )
+                        .pawInteractive(cornerRadius: 4.5, hoverOpacity: active ? 0.04 : 0.10)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 3.5)
+        .padding(.top, 3)
+        .padding(.bottom, 4.5)
+        .background(navTrayBg)
+        .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 6.5, style: .continuous).stroke(navTrayBorder, lineWidth: 1.1))
+    }
+
+    private func studioColorChip(_ label: String, hex: Binding<String>) -> some View {
+        let colorBinding = Binding<Color>(
+            get: {
+                let (r, g, b) = PixelBuffer.parseHex(hex.wrappedValue)
+                return Color(.sRGB, red: Double(r) / 255.0, green: Double(g) / 255.0, blue: Double(b) / 255.0)
+            },
+            set: { newColor in
+                if let ns = NSColor(newColor).usingColorSpace(.sRGB) {
+                    hex.wrappedValue = String(
+                        format: "#%02X%02X%02X",
+                        Int(round(ns.redComponent * 255)),
+                        Int(round(ns.greenComponent * 255)),
+                        Int(round(ns.blueComponent * 255))
+                    )
+                }
+            }
+        )
+        return HStack {
+            Text(label)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(studioInkSecondary)
+            Spacer()
+            ColorPicker("", selection: colorBinding, supportsOpacity: false)
+                .labelsHidden()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(studioCardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).stroke(studioWoodBorder.opacity(0.8), lineWidth: 1.1))
+    }
+
+    private func studioToggleChip(_ title: String, isOn: Binding<Bool>) -> some View {
+        Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(isOn.wrappedValue ? Color(hex: 0xF59E0B) : navTrayBg)
+                        .frame(width: 16, height: 16)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .stroke(isOn.wrappedValue ? Color(hex: 0x92400E) : navTrayBorder, lineWidth: 1.2)
+                        )
+                    if isOn.wrappedValue {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9.5, weight: .black))
+                            .foregroundStyle(Color(hex: 0x3B2314))
+                    }
+                }
+                Text(title)
+                    .font(.system(size: 11.5, weight: isOn.wrappedValue ? .bold : .medium))
+                    .foregroundStyle(isOn.wrappedValue ? studioInkPrimary : studioInkSecondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(studioCardBg)
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .stroke(isOn.wrappedValue ? Color(hex: 0xD97706).opacity(0.75) : studioWoodBorder.opacity(0.7), lineWidth: 1.1)
+            )
+            .pawInteractive(cornerRadius: 7, hoverOpacity: 0.08)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func wearableSlotRow<T: Hashable>(
+        title: String,
+        options: [(T, String)],
+        selection: Binding<T>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(studioInkSecondary)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6)], spacing: 7) {
+                ForEach(Array(options.enumerated()), id: \.offset) { _, pair in
+                    let active = selection.wrappedValue == pair.0
+                    Button {
+                        selection.wrappedValue = pair.0
+                    } label: {
+                        Text(pair.1)
+                            .font(.system(size: 11, weight: active ? .bold : .semibold))
+                            .foregroundStyle(active ? Color(hex: 0x3B2314) : studioInkSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(active ? Color(hex: 0xFCD34D) : studioCardBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 5.5, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                                    .stroke(active ? Color(hex: 0x92400E) : studioWoodBorder.opacity(0.8), lineWidth: active ? 1.3 : 1)
+                            )
+                            .background(
+                                RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                                    .fill(active ? Color(hex: 0x5A3316) : Color.clear)
+                                    .offset(y: 1.5)
+                            )
+                            .pawInteractive(cornerRadius: 5.5, hoverOpacity: active ? 0.05 : 0.10)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    // MARK: - PAGE 6: SETTINGS (菜单栏与外观 · 关于)
+
+    private var settingsHubPage: some View {
+        menuBarAndAppearancePage
+            .background(theme.popoverBg)
+    }
+
+    private var menuBarAndAppearancePage: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                // 1. TOP GRAPHICAL MENU BAR LIVE PREVIEW & ORDER BUILDER
+                sectionCard("顶部菜单栏图形预览与排列组合", trailing: controller.menuBarConfig.iconOnlyMode ? "仅圆角图标（防刘海）" : "已启用 \(controller.menuBarConfig.activeMenuBarItems.count) 项") {
+                    // Preset Bar + Icon-Only Notch Protection & Live Activity Capsule Switches
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            windowPill("经典图形全显", active: !controller.menuBarConfig.iconOnlyMode && controller.menuBarConfig.activeMenuBarItems.count >= 8) {
+                                controller.menuBarConfig.applyPresetFull()
+                            }
+                            windowPill("精简桌搭", active: !controller.menuBarConfig.iconOnlyMode && controller.menuBarConfig.activeMenuBarItems.count <= 5) {
+                                controller.menuBarConfig.applyPresetCompact()
+                            }
+                            windowPill("仅圆角图标（刘海屏防隐藏）", active: controller.menuBarConfig.iconOnlyMode) {
+                                controller.menuBarConfig.iconOnlyMode.toggle()
+                            }
+                            windowPill("显示实时活动胶囊（专注 / 音乐 / 长任务）", active: controller.guardianConfig.notchCompanionEnabled) {
+                                controller.setNotchCompanionEnabled(!controller.guardianConfig.notchCompanionEnabled)
+                            }
+                            Spacer()
+                        }
+                        Text("拖动下方胶囊可左右排序，或点击按钮增删；关闭「实时活动胶囊」后菜单栏绝不占额外位置。")
+                            .font(.system(size: 11))
+                            .foregroundStyle(theme.textMuted)
+                    }
+
+                    // Simulated macOS Top Menu Bar displaying the REAL rendered @2x Retina NSImage strip!
+                    let previewLightInk = controller.resolvedMenuBarUseLightInk
+                    HStack {
+                        Text("   PawStat   File   Edit   View")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(previewLightInk ? Color(hex: 0xE4E4E7) : Color(hex: 0x18181B))
+                        Spacer()
+                        Image(nsImage: controller.renderPreviewStrip(isDarkBar: previewLightInk))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(previewLightInk ? Color.white.opacity(0.08) : Color.black.opacity(0.06))
+                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(previewLightInk ? Color(hex: 0x0B0C0F) : Color(hex: 0xECEEF2))
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(previewLightInk ? Color.white.opacity(0.12) : Color.black.opacity(0.12), lineWidth: 1))
+
+                    // Active Ordered Menu Bar Items Strip (Drag-and-Drop Reorder or Left/Right/Remove)
+                    if !controller.menuBarConfig.iconOnlyMode {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("当前菜单栏顺序（从左到右，可拖动排序）")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(theme.textMuted)
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(Array(controller.menuBarConfig.activeMenuBarItems.enumerated()), id: \.element.id) { idx, item in
+                                        let isDragging = draggingMenuBarItem == item
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "line.3.horizontal")
+                                                .font(.system(size: 9, weight: .medium))
+                                                .foregroundStyle(theme.textMuted)
+                                            if idx > 0 {
+                                                miniIconBtn("chevron.left") {
+                                                    withAnimation(.easeInOut(duration: 0.16)) {
+                                                        controller.menuBarConfig.moveMenuBarItem(item, by: -1)
+                                                    }
+                                                }
+                                            }
+                                            Text(item.shortTag)
+                                                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                                                .foregroundStyle(theme.textPrimary)
+                                            if idx < controller.menuBarConfig.activeMenuBarItems.count - 1 {
+                                                miniIconBtn("chevron.right") {
+                                                    withAnimation(.easeInOut(duration: 0.16)) {
+                                                        controller.menuBarConfig.moveMenuBarItem(item, by: 1)
+                                                    }
+                                                }
+                                            }
+                                            if controller.menuBarConfig.activeMenuBarItems.count > 1 {
+                                                miniIconBtn("xmark") {
+                                                    withAnimation(.easeInOut(duration: 0.16)) {
+                                                        controller.menuBarConfig.toggleMenuBarItem(item)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 5)
+                                        .background(theme.rowBg)
+                                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 7)
+                                                .stroke(isDragging ? theme.accentBlue : theme.borderDefault, lineWidth: isDragging ? 1.5 : 1)
+                                        )
+                                        .opacity(isDragging ? 0.55 : 1.0)
+                                        .pawInteractive(cornerRadius: 7, hoverOpacity: 0.06)
+                                        .onDrag {
+                                            draggingMenuBarItem = item
+                                            return NSItemProvider(object: item.rawValue as NSString)
+                                        }
+                                        .onDrop(
+                                            of: [.plainText],
+                                            delegate: MenuBarItemDropDelegate(
+                                                target: item,
+                                                dragging: $draggingMenuBarItem,
+                                                onMove: { source, dest in
+                                                    controller.menuBarConfig.moveMenuBarItem(source, beforeOrAt: dest)
+                                                }
+                                            )
+                                        )
+                                    }
+                                }
+                                .padding(.vertical, 1)
+                            }
+
+                            // Available Menu Bar Items to Add (Click + or Drag onto Active Strip)
+                            let unusedItems = MenuBarItemKind.allCases.filter { !controller.menuBarConfig.activeMenuBarItems.contains($0) }
+                            if !unusedItems.isEmpty {
+                                HStack(spacing: 6) {
+                                    Text("可添加：")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(theme.textMuted)
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: 6) {
+                                            ForEach(unusedItems) { item in
+                                                Button {
+                                                    withAnimation(.easeInOut(duration: 0.16)) {
+                                                        controller.menuBarConfig.toggleMenuBarItem(item)
+                                                    }
+                                                } label: {
+                                                    HStack(spacing: 4) {
+                                                        Image(systemName: "plus")
+                                                            .font(.system(size: 9.5, weight: .bold))
+                                                        Text(item.title)
+                                                            .font(.system(size: 11))
+                                                    }
+                                                    .foregroundStyle(theme.textSecondary)
+                                                    .padding(.horizontal, 9)
+                                                    .padding(.vertical, 4.5)
+                                                    .background(theme.controlBg)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                                    .pawInteractive(cornerRadius: 6, hoverOpacity: 0.12)
+                                                }
+                                                .buttonStyle(.plain)
+                                                .onDrag {
+                                                    draggingMenuBarItem = item
+                                                    return NSItemProvider(object: item.rawValue as NSString)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. TWO-COLUMN POPOVER MODULE ARRANGER (Matches Screenshot 4: Available Left <-> Active Popover Right!)
+                HStack(alignment: .top, spacing: 16) {
+                    // Left Column: Available Popover Modules (Click + or Drag into Right Column to Insert)
+                    sectionCard("可用弹窗模块（点击 + 或拖入右侧排序）", trailing: "\(PopoverModuleKind.allCases.count) 个模块", fillHeight: true) {
+                        VStack(spacing: 8) {
+                            ForEach(PopoverModuleKind.allCases) { mod in
+                                let isActive = controller.menuBarConfig.activePopoverModules.contains(mod)
+                                let isDraggingFromLeft = draggingPopoverMod == mod && !isActive
+                                HStack(spacing: 10) {
+                                    Image(systemName: "line.3.horizontal")
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(theme.textMuted.opacity(isActive ? 0.35 : 0.85))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(mod.title)
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(theme.textPrimary)
+                                        Text(mod.subtitle)
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(theme.textMuted)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Button {
+                                        withAnimation(.easeInOut(duration: 0.16)) {
+                                            controller.menuBarConfig.togglePopoverModule(mod)
+                                        }
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: isActive ? "checkmark" : "plus")
+                                                .font(.system(size: 10, weight: .bold))
+                                            Text(isActive ? "已启用" : "添加")
+                                                .font(.system(size: 11, weight: .medium))
+                                        }
+                                        .foregroundStyle(isActive ? theme.accentGreen : theme.textPrimary)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(isActive ? theme.accentGreen.opacity(0.14) : theme.controlBg)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                        .pawInteractive(cornerRadius: 6, hoverOpacity: 0.12)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                                .background(theme.rowBg)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8)
+                                        .stroke(isDraggingFromLeft ? theme.accentBlue : theme.borderSubtle, lineWidth: isDraggingFromLeft ? 1.5 : 1)
+                                )
+                                .opacity(isDraggingFromLeft ? 0.55 : 1.0)
+                                .pawInteractive(cornerRadius: 8, hoverOpacity: 0.04)
+                                .onDrag {
+                                    draggingPopoverMod = mod
+                                    return NSItemProvider(object: mod.rawValue as NSString)
+                                }
+                            }
+                        }
+                    }
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
+
+                    // Right Column: Exact True-to-Scale Popover Width (376pt outer -> 344pt real popover card width!)
+                    sectionCard("下拉面板实时预览（1:1 实际宽度）", trailing: "拖动卡片可自由排序 · \(controller.menuBarConfig.activePopoverModules.count) 项", fillHeight: true) {
+                        VStack(spacing: 10) {
+                            ForEach(Array(controller.menuBarConfig.activePopoverModules.enumerated()), id: \.element.id) { idx, mod in
+                                let isDragging = draggingPopoverMod == mod
+                                VStack(spacing: 6) {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "line.3.horizontal")
+                                            .font(.system(size: 10, weight: .medium))
+                                            .foregroundStyle(isDragging ? theme.accentBlue : theme.textMuted)
+                                        Text("\(idx + 1). \(mod.title)")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(theme.textSecondary)
+                                            .lineLimit(1)
+                                        if mod.supportsHoverDetail {
+                                            Text("历史趋势")
+                                                .font(.system(size: 9.5, design: .monospaced))
+                                                .foregroundStyle(theme.accentBlue)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 2)
+                                                .background(theme.accentBlue.opacity(0.12))
+                                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                        }
+                                        Spacer()
+                                        if idx > 0 {
+                                            miniIconBtn("chevron.up") {
+                                                withAnimation(.easeInOut(duration: 0.16)) {
+                                                    controller.menuBarConfig.movePopoverModule(mod, by: -1)
+                                                }
+                                            }
+                                        }
+                                        if idx < controller.menuBarConfig.activePopoverModules.count - 1 {
+                                            miniIconBtn("chevron.down") {
+                                                withAnimation(.easeInOut(duration: 0.16)) {
+                                                    controller.menuBarConfig.movePopoverModule(mod, by: 1)
+                                                }
+                                            }
+                                        }
+                                        if controller.menuBarConfig.activePopoverModules.count > 1 {
+                                            miniIconBtn("xmark") {
+                                                withAnimation(.easeInOut(duration: 0.16)) {
+                                                    controller.menuBarConfig.togglePopoverModule(mod)
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    PopoverModuleCardView(
+                                        module: mod,
+                                        controller: controller,
+                                        theme: theme,
+                                        isCompactPreview: true,
+                                        isSceneVisible: selectedTab == .settings
+                                    )
+                                }
+                                .padding(8)
+                                .background(theme.rowBg)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .stroke(isDragging ? theme.accentBlue : theme.borderSubtle, lineWidth: isDragging ? 1.5 : 1)
+                                )
+                                .opacity(isDragging ? 0.55 : 1.0)
+                                .pawInteractive(cornerRadius: 10, hoverOpacity: 0.04)
+                                .onDrag {
+                                    draggingPopoverMod = mod
+                                    return NSItemProvider(object: mod.rawValue as NSString)
+                                }
+                                .onDrop(
+                                    of: [.plainText],
+                                    delegate: PopoverModuleDropDelegate(
+                                        target: mod,
+                                        dragging: $draggingPopoverMod,
+                                        onMove: { source, dest in
+                                            controller.menuBarConfig.movePopoverModule(source, beforeOrAt: dest)
+                                        }
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    .frame(width: 376)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                // 3. APPEARANCE & REFRESH FREQUENCY
+                sectionCard("外观与采样刷新率", trailing: controller.themePref == .system ? "跟随系统 · \(controller.effectiveIsDark ? "深色" : "浅色")" : "\(controller.refreshIntervalSeconds)s 刷新") {
+                    HStack(spacing: 10) {
+                        Text("界面主题")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(theme.textSecondary)
+                        Spacer()
+                        pawOptionPills(
+                            options: AppThemePreference.allCases.map { ($0, $0.rawValue) },
+                            selection: $controller.themePref
+                        )
+                    }
+
+                    HStack(spacing: 10) {
+                        Text("菜单栏文字")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(theme.textSecondary)
+                        Spacer()
+                        pawOptionPills(
+                            options: MenuBarInkMode.allCases.map { ($0, $0.rawValue) },
+                            selection: $controller.menuBarConfig.inkMode
+                        )
+                    }
+
+                    HStack(spacing: 10) {
+                        Text("硬件采样频率")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(theme.textSecondary)
+                        Spacer()
+                        pawOptionPills(
+                            options: [(1, "1 秒 (快)"), (2, "2 秒 (中)"), (5, "5 秒 (省电)")],
+                            selection: $controller.refreshIntervalSeconds
+                        )
+                    }
+
+                    Divider().opacity(0.4)
+                    VStack(spacing: 6) {
+                        pawToggleRow("小屋 22:00 暖光台灯夜景", isOn: $controller.nightMode)
+                        pawToggleRow("节能降帧（待机 12fps / 活跃 20fps）", isOn: $controller.ecoFps)
+                        pawToggleRow("防烧屏整屏微位移 (1–2px)", isOn: $controller.burnInShift)
+                    }
+                }
+
+                // 4. ABOUT PAWSTAT (App Icon, Version, Developer & Website)
+                sectionCard("关于 PawStat", trailing: "v\(PawStatAboutPresenter.shortVersion) (\(PawStatAboutPresenter.buildNumber))") {
+                    HStack(spacing: 14) {
+                        if let icon = PawStatAboutPresenter.appIconImage(
+                            genome: controller.genome,
+                            state: controller.snapshot.petActivityState
+                        ) {
+                            Image(nsImage: icon)
+                                .resizable()
+                                .interpolation(.high)
+                                .frame(width: 58, height: 58)
+                        }
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 8) {
+                                Text(PawStatAboutPresenter.appName)
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundStyle(theme.textPrimary)
+                                Text("v\(PawStatAboutPresenter.shortVersion)")
+                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(theme.accentBlue)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(theme.accentBlue.opacity(0.12))
+                                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            }
+                            Text(PawStatAboutPresenter.appSubtitle)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(theme.textSecondary)
+                            Text("开发者：\(PawStatAboutPresenter.developerName)  ·  \(PawStatAboutPresenter.copyright)")
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(theme.textMuted)
+                        }
+
+                        Spacer()
+
+                        HStack(spacing: 8) {
+                            windowPill(PawStatAboutPresenter.websiteDisplay, active: false) {
+                                NSWorkspace.shared.open(PawStatAboutPresenter.websiteURL)
+                            }
+                            windowPill("关于窗口", active: true) {
+                                PawStatAboutPresenter.showStandardAboutPanel(
+                                    genome: controller.genome,
+                                    state: controller.snapshot.petActivityState
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(20)
+            .pawThinOverlayScroll()
+        }
+        .scrollIndicators(.automatic)
+        .onDrop(of: [.plainText], isTargeted: nil) { _ in
+            draggingPopoverMod = nil
+            draggingMenuBarItem = nil
+            return false
+        }
+    }
+
+    private func miniIconBtn(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(theme.textSecondary)
+                .frame(width: 20, height: 20)
+                .background(theme.controlBg)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .pawInteractive(cornerRadius: 5, hoverOpacity: 0.14)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Helpers
+
+    private var navTrayBg: Color {
+        theme.isDark ? Color(hex: 0x18100B) : Color(hex: 0xDCC6A4)
+    }
+
+    private var navTrayBorder: Color {
+        theme.isDark ? Color(hex: 0x5A3A24) : Color(hex: 0x7A4F30)
+    }
+
+    private var navActiveKeyBg: Color {
+        theme.isDark ? Color(hex: 0x4A3121) : Color(hex: 0xFFFDF7)
+    }
+
+    private var navActiveKeyBorder: Color {
+        theme.isDark ? Color(hex: 0xD9A05B) : Color(hex: 0x2B2026)
+    }
+
+    private var navActiveKeyShadow: Color {
+        theme.isDark ? Color(hex: 0x120B07) : Color(hex: 0x5E3E29)
+    }
+
+    private var navActiveText: Color {
+        theme.isDark ? Color(hex: 0xFEF3C7) : Color(hex: 0x2B1C12)
+    }
+
+    private var navInactiveText: Color {
+        theme.isDark ? Color(hex: 0xC9B093) : Color(hex: 0x5C402B)
+    }
+
+    private var pixelTopNavigationBar: some View {
+        HStack(spacing: 12) {
+            // Left: Carved Walnut Pet Portrait + PawStat + Recessed Chip Nameplate
+            HStack(spacing: 9) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(theme.isDark ? Color(hex: 0x1A110C) : Color(hex: 0xFFFDF7))
+                        .frame(width: 28, height: 28)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .stroke(theme.isDark ? Color(hex: 0x9C6A43) : Color(hex: 0x3D271B), lineWidth: 2)
+                        )
+                        .background(
+                            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                .fill(theme.isDark ? Color(hex: 0x120B07) : Color(hex: 0x5E3E29))
+                                .offset(y: 2)
+                        )
+                    if let img = controller.menuBarPetImage {
+                        Image(nsImage: img)
+                            .interpolation(.none)
+                            .resizable()
+                            .frame(width: 22, height: 22)
+                            .clipShape(RoundedRectangle(cornerRadius: 2.5, style: .continuous))
+                    }
+                }
+
+                Text("PawStat")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(navActiveText)
+
+                Text(controller.snapshot.chipName)
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(theme.isDark ? Color(hex: 0xFBBF24) : Color(hex: 0x5A3A24))
+                    .lineLimit(1)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(navTrayBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .stroke(navTrayBorder.opacity(0.85), lineWidth: 1.2)
+                    )
+            }
+
+            Spacer(minLength: 8)
+
+            // Center: Recessed Warm Wood Tray with 6 Pixel Game Navigation Tabs
+            HStack(spacing: 3) {
+                ForEach(MainWindowTab.allCases) { tab in
+                    let active = selectedTab == tab
+                    Button {
+                        selectedTab = tab
+                    } label: {
+                        HStack(spacing: 4.5) {
+                            if let iconImg = ShopPixelAssetCache.navIconImage(for: tab.pixelIconId) {
+                                Image(nsImage: iconImg)
+                                    .interpolation(.none)
+                                    .resizable()
+                                    .frame(width: 15, height: 15)
+                                    .opacity(active ? 1.0 : 0.86)
+                            } else {
+                                Image(systemName: tab.symbol)
+                                    .font(.system(size: 11))
+                            }
+                            Text(tab.rawValue)
+                                .font(.system(size: 11.5, weight: active ? .bold : .semibold))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .foregroundStyle(active ? navActiveText : navInactiveText)
+                        .padding(.horizontal, 8.5)
+                        .padding(.vertical, 5.5)
+                        .background(active ? navActiveKeyBg : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                        .overlay(alignment: .top) {
+                            if active {
+                                Rectangle()
+                                    .fill(theme.isDark ? Color(hex: 0xFBBF24) : Color(hex: 0xF59E0B))
+                                    .frame(height: 2)
+                                    .padding(.horizontal, 3.5)
+                            }
+                        }
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                .stroke(active ? navActiveKeyBorder : Color.clear, lineWidth: 1.5)
+                        )
+                        .background(
+                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                .fill(active ? navActiveKeyShadow : Color.clear)
+                                .offset(y: 2)
+                        )
+                        .pawInteractive(cornerRadius: 4.5, hoverOpacity: active ? 0.04 : 0.10)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 4)
+            .padding(.top, 3.5)
+            .padding(.bottom, 5.5)
+            .background(navTrayBg)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(navTrayBorder, lineWidth: 1.5)
+            )
+
+            Spacer(minLength: 8)
+
+            // Right: Synced Warm Wood Pixel Theme Switcher Tray (跟随系统 / 浅色 / 深色)
+            HStack(spacing: 3) {
+                themeToggleBtn("跟随系统", pref: .system)
+                themeToggleBtn("浅色", pref: .light)
+                themeToggleBtn("深色", pref: .dark)
+            }
+            .padding(.horizontal, 3.5)
+            .padding(.top, 3.5)
+            .padding(.bottom, 5.5)
+            .background(navTrayBg)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(navTrayBorder, lineWidth: 1.5)
+            )
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 9)
+        .background(
+            LinearGradient(
+                colors: theme.isDark
+                    ? [Color(hex: 0x2C1F17), Color(hex: 0x1E1510)]
+                    : [Color(hex: 0xF6ECDB), Color(hex: 0xEAD7B8)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(theme.isDark ? Color(hex: 0x9C6A43).opacity(0.42) : Color.white.opacity(0.68))
+                .frame(height: 1)
+        }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(theme.isDark ? Color(hex: 0xB8864B).opacity(0.55) : Color(hex: 0x5E3E29))
+                    .frame(height: 1)
+                Rectangle()
+                    .fill(theme.isDark ? Color(hex: 0x140C08) : Color(hex: 0x3D271B))
+                    .frame(height: 2)
+            }
+        }
+    }
+
+    private func themeToggleBtn(_ title: String, pref: AppThemePreference) -> some View {
+        let active = controller.themePref == pref
+        return Button {
+            controller.themePref = pref
+        } label: {
+            Text(title)
+                .font(.system(size: 11.5, weight: active ? .bold : .medium))
+                .foregroundStyle(active ? navActiveText : navInactiveText)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 9.5)
+                .padding(.vertical, 5.5)
+                .background(active ? navActiveKeyBg : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .stroke(active ? navActiveKeyBorder : Color.clear, lineWidth: 1.3)
+                )
+                .background(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(active ? navActiveKeyShadow : Color.clear)
+                        .offset(y: 2)
+                )
+                .pawInteractive(cornerRadius: 4, hoverOpacity: active ? 0.04 : 0.10)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func floatingRoomButton(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: active ? .semibold : .medium))
+                .foregroundStyle(active ? Color(hex: 0x111214) : Color(hex: 0xE4E4E7))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(active ? Color(hex: 0xF4F4F5) : Color(hex: 0x0F1013).opacity(0.80))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(active ? Color.white : Color.white.opacity(0.12), lineWidth: 1))
+                .pawInteractive(cornerRadius: 8, hoverOpacity: active ? 0.08 : 0.14)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func windowPill(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: active ? .semibold : .medium))
+                .foregroundStyle(active ? theme.pillActiveText : theme.textSecondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(active ? theme.pillActiveBg : theme.cardBg)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(active ? theme.pillActiveBg : theme.borderDefault, lineWidth: 1))
+                .pawInteractive(cornerRadius: 7, hoverOpacity: active ? 0.06 : 0.10)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func pawOptionPills<T: Hashable>(
+        options: [(T, String)],
+        selection: Binding<T>
+    ) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                let active = selection.wrappedValue == option.0
+                Button {
+                    selection.wrappedValue = option.0
+                } label: {
+                    Text(option.1)
+                        .font(.system(size: 11.5, weight: active ? .semibold : .medium))
+                        .foregroundStyle(active ? theme.pillActiveText : theme.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5.5)
+                        .background(active ? theme.pillActiveBg : theme.cardBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .stroke(active ? theme.pillActiveBg : theme.borderDefault, lineWidth: 1)
+                        )
+                        .pawInteractive(cornerRadius: 7, hoverOpacity: active ? 0.06 : 0.10)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func pawToggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        let active = isOn.wrappedValue
+        return Button {
+            withAnimation(.easeInOut(duration: 0.16)) {
+                isOn.wrappedValue.toggle()
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                ZStack(alignment: active ? .trailing : .leading) {
+                    RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                        .fill(active ? theme.pillActiveBg : theme.controlBg)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                                .stroke(active ? theme.pillActiveBg : theme.borderDefault, lineWidth: 1)
+                        )
+                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                        .fill(active ? theme.pillActiveText : theme.textMuted)
+                        .frame(width: 13, height: 13)
+                        .padding(3)
+                }
+                .frame(width: 34, height: 19)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7.5)
+            .background(theme.rowBg)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(theme.borderSubtle, lineWidth: 1)
+            )
+            .pawInteractive(cornerRadius: 8, hoverOpacity: 0.07)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func hudMiniBar(label: String, value: Double, color: Color, text: String) -> some View {
+        HStack(spacing: 6) {
+            Text(label)
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(Color(hex: 0xA1A1AA))
+                .frame(width: 26, alignment: .leading)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.12))
+                    Capsule().fill(color).frame(width: max(2, geo.size.width * min(1, max(0, value))))
+                }
+            }
+            .frame(height: 4)
+            Text(text)
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(Color(hex: 0xD4D4D8))
+                .frame(width: 60, alignment: .trailing)
+        }
+    }
+
+    private func hudPill(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(Color(hex: 0xE4E4E7))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Color.white.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.14), lineWidth: 1))
+    }
+
+    private func memLegendDot(_ label: String, color: Color) -> some View {
+        HStack(spacing: 5) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(color)
+                .frame(width: 8, height: 8)
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundStyle(theme.textSecondary)
+        }
+    }
+
+    private func sectionCard<Content: View>(_ title: String, trailing: String, fillHeight: Bool = false, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                Spacer()
+                Text(trailing)
+                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(theme.textPrimary)
+            }
+            content()
+            if fillHeight {
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(16)
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
+        .background(theme.cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(theme.borderDefault, lineWidth: 1))
+    }
+
+    private func kvLine(_ label: String, _ value: String, color: Color? = nil) -> some View {
+        HStack(spacing: 8) {
+            Text(label)
+                .font(.system(size: 12))
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Text(value)
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .foregroundStyle(color ?? theme.textPrimary)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+    }
+
+    private func hexColorPicker(_ label: String, hex: Binding<String>) -> some View {
+        let colorBinding = Binding<Color>(
+            get: {
+                let (r, g, b) = PixelBuffer.parseHex(hex.wrappedValue)
+                return Color(.sRGB, red: Double(r) / 255.0, green: Double(g) / 255.0, blue: Double(b) / 255.0)
+            },
+            set: { newColor in
+                if let ns = NSColor(newColor).usingColorSpace(.sRGB) {
+                    hex.wrappedValue = String(
+                        format: "#%02X%02X%02X",
+                        Int(round(ns.redComponent * 255)),
+                        Int(round(ns.greenComponent * 255)),
+                        Int(round(ns.blueComponent * 255))
+                    )
+                }
+            }
+        )
+        return HStack {
+            Text(label).font(.system(size: 11.5)).foregroundStyle(theme.textSecondary)
+            Spacer()
+            ColorPicker("", selection: colorBinding, supportsOpacity: false)
+                .labelsHidden()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(theme.rowBg)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderSubtle, lineWidth: 1))
+    }
+}
+
+private struct PopoverModuleDropDelegate: DropDelegate {
+    let target: PopoverModuleKind
+    @Binding var dragging: PopoverModuleKind?
+    let onMove: (PopoverModuleKind, PopoverModuleKind) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let source = dragging, source != target else { return }
+        withAnimation(.easeInOut(duration: 0.16)) {
+            onMove(source, target)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
+    }
+}
+
+private struct MenuBarItemDropDelegate: DropDelegate {
+    let target: MenuBarItemKind
+    @Binding var dragging: MenuBarItemKind?
+    let onMove: (MenuBarItemKind, MenuBarItemKind) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let source = dragging, source != target else { return }
+        withAnimation(.easeInOut(duration: 0.16)) {
+            onMove(source, target)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
+    }
+}
+
+/// Observes `NSWindow` occlusion, miniaturization, close, key activation, and `NSApplication` hide/unhide
+/// so both the main control window and the `MenuBarExtra` popover immediately unmount heavy SwiftUI
+/// subtrees and throttle background telemetry when not actually visible on screen.
+struct MainWindowVisibilityObserver: NSViewRepresentable {
+    var ignoreAppHidden: Bool = false
+    let onVisibilityChanged: (Bool) -> Void
+
+    func makeNSView(context: Context) -> ObserverNSView {
+        let v = ObserverNSView()
+        v.ignoreAppHidden = ignoreAppHidden
+        v.onVisibilityChanged = onVisibilityChanged
+        return v
+    }
+
+    func updateNSView(_ nsView: ObserverNSView, context: Context) {
+        nsView.ignoreAppHidden = ignoreAppHidden
+        nsView.onVisibilityChanged = onVisibilityChanged
+    }
+
+    final class ObserverNSView: NSView {
+        var ignoreAppHidden: Bool = false
+        var onVisibilityChanged: ((Bool) -> Void)?
+        nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
+        private var lastReported: Bool?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            removeObservers()
+            guard let win = window else {
+                DispatchQueue.main.async { [weak self] in
+                    self?.emit(false)
+                }
+                return
+            }
+            let nc = NotificationCenter.default
+            var names: [(Notification.Name, AnyObject?)] = [
+                (NSWindow.didChangeOcclusionStateNotification, win),
+                (NSWindow.didMiniaturizeNotification, win),
+                (NSWindow.didDeminiaturizeNotification, win),
+                (NSWindow.didBecomeKeyNotification, win),
+                (NSWindow.willCloseNotification, win)
+            ]
+            if !ignoreAppHidden {
+                names.append((NSApplication.didHideNotification, NSApp))
+                names.append((NSApplication.didUnhideNotification, NSApp))
+            }
+            for (name, obj) in names {
+                let token = nc.addObserver(forName: name, object: obj, queue: .main) { [weak self] note in
+                    let isWillClose = note.name == NSWindow.willCloseNotification
+                    MainActor.assumeIsolated {
+                        if isWillClose {
+                            self?.emit(false)
+                        } else {
+                            self?.reportCurrentVisibility()
+                        }
+                    }
+                }
+                observers.append(token)
+            }
+            DispatchQueue.main.async { [weak self] in
+                self?.reportCurrentVisibility()
+            }
+        }
+
+        func reportCurrentVisibility() {
+            guard let win = window else {
+                emit(false)
+                return
+            }
+            let appHidden = ignoreAppHidden ? false : (NSApp?.isHidden ?? false)
+            let visible = win.isVisible
+                && !win.isMiniaturized
+                && !appHidden
+                && win.occlusionState.contains(.visible)
+            emit(visible)
+        }
+
+        private func emit(_ visible: Bool) {
+            guard lastReported != visible else { return }
+            lastReported = visible
+            onVisibilityChanged?(visible)
+        }
+
+        private func removeObservers() {
+            let nc = NotificationCenter.default
+            for token in observers {
+                nc.removeObserver(token)
+            }
+            observers.removeAll()
+        }
+
+        deinit {
+            let nc = NotificationCenter.default
+            for token in observers {
+                nc.removeObserver(token)
+            }
+        }
+    }
+}
+#endif

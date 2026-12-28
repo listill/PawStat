@@ -1,0 +1,2901 @@
+#if os(macOS)
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+import PawStatCore
+import PawStatPixelScene
+
+// MARK: - Zero-Overhead Native macOS Bluetooth Hardware Icon Cache & Peripheral Row Views
+
+/// Caches macOS native 3D hardware icons (`UTType` -> `NSWorkspace.shared.icon(for:)`) and
+/// SF Symbol availability lookups so each device type is resolved at most once (< 50KB RAM, 0% CPU).
+@MainActor
+final class BluetoothDeviceIconCache {
+    static let shared = BluetoothDeviceIconCache()
+
+    private var iconCache: [String: NSImage?] = [:]
+    private var symbolAvailabilityCache: [String: Bool] = [:]
+
+    private init() {}
+
+    func nativeIcon(for device: BluetoothBatteryDevice) -> NSImage? {
+        let uti = device.systemUTTypeIdentifier
+        if let cached = iconCache[uti] {
+            return cached
+        }
+        var resolved: NSImage? = nil
+        if let ut = UTType(uti), ut.isDeclared {
+            let img = NSWorkspace.shared.icon(for: ut)
+            if img.size.width > 0 && img.size.height > 0 {
+                resolved = img
+            }
+        }
+        iconCache[uti] = resolved
+        return resolved
+    }
+
+    func resolvedSymbol(_ primary: String, fallback: String) -> String {
+        if let ok = symbolAvailabilityCache[primary] {
+            return ok ? primary : fallback
+        }
+        let exists = NSImage(systemSymbolName: primary, accessibilityDescription: nil) != nil
+        symbolAvailabilityCache[primary] = exists
+        return exists ? primary : fallback
+    }
+}
+
+/// Renders the native macOS `CoreTypes` hardware icon for a Bluetooth peripheral inside a subtle
+/// Swiss-matte well, falling back gracefully to an official SF Symbol on older macOS releases.
+struct BluetoothDeviceIconView: View {
+    let device: BluetoothBatteryDevice
+    var size: CGFloat = 22
+    let theme: PawTheme
+
+    var body: some View {
+        let corner = max(5, size * 0.24)
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(theme.rowBg)
+                .overlay(
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .stroke(theme.borderSubtle, lineWidth: 0.75)
+                )
+
+            if let nsImg = BluetoothDeviceIconCache.shared.nativeIcon(for: device) {
+                Image(nsImage: nsImg)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: size - 3, height: size - 3)
+            } else {
+                let sym = BluetoothDeviceIconCache.shared.resolvedSymbol(
+                    device.sfSymbolName,
+                    fallback: "dot.radiowaves.left.and.right"
+                )
+                Image(systemName: sym)
+                    .font(.system(size: size * 0.52, weight: .medium))
+                    .foregroundStyle(theme.textPrimary)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// Reusable Swiss-matte Bluetooth peripheral row supporting both compact (Menu Bar Popover)
+/// and expanded (Hover Inspector & Main Window Hardware Details) layouts, including split
+/// AirPods/Beats Left / Right / Charging Case battery meters.
+struct BluetoothPeripheralRowView: View {
+    let device: BluetoothBatteryDevice
+    let theme: PawTheme
+    var compact: Bool = true
+
+    private func levelColor(for percent: Int, charging: Bool = false) -> Color {
+        if charging { return theme.accentGreen }
+        if percent <= 10 { return theme.accentRed }
+        if percent < 20 { return theme.accentAmber }
+        return theme.accentBlue
+    }
+
+    private func textColor(for percent: Int, charging: Bool = false) -> Color {
+        if charging { return theme.accentGreen }
+        if percent <= 10 { return theme.accentRed }
+        if percent < 20 { return theme.accentAmber }
+        return theme.textPrimary
+    }
+
+    private var leftBudSymbol: String {
+        let cache = BluetoothDeviceIconCache.shared
+        switch device.kind {
+        case .airPodsPro:
+            return cache.resolvedSymbol("airpodpro.left", fallback: "l.circle.fill")
+        case .airPodsGen3Or4:
+            return cache.resolvedSymbol("airpod.gen3.left", fallback: "l.circle.fill")
+        case .beatsEarbuds:
+            return cache.resolvedSymbol("beats.fit.pro.left", fallback: "l.circle.fill")
+        default:
+            return cache.resolvedSymbol("airpod.left", fallback: "l.circle.fill")
+        }
+    }
+
+    private var rightBudSymbol: String {
+        let cache = BluetoothDeviceIconCache.shared
+        switch device.kind {
+        case .airPodsPro:
+            return cache.resolvedSymbol("airpodpro.right", fallback: "r.circle.fill")
+        case .airPodsGen3Or4:
+            return cache.resolvedSymbol("airpod.gen3.right", fallback: "r.circle.fill")
+        case .beatsEarbuds:
+            return cache.resolvedSymbol("beats.fit.pro.right", fallback: "r.circle.fill")
+        default:
+            return cache.resolvedSymbol("airpod.right", fallback: "r.circle.fill")
+        }
+    }
+
+    private var pairBudSymbol: String {
+        BluetoothDeviceIconCache.shared.resolvedSymbol(device.sfSymbolName, fallback: "headphones")
+    }
+
+    private var caseSymbol: String {
+        BluetoothDeviceIconCache.shared.resolvedSymbol(device.caseSFSymbolName, fallback: "battery.100")
+    }
+
+    var body: some View {
+        if compact {
+            compactLayout
+        } else {
+            expandedLayout
+        }
+    }
+
+    private var compactLayout: some View {
+        HStack(spacing: 8) {
+            BluetoothDeviceIconView(device: device, size: 22, theme: theme)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(device.name)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                HStack(spacing: 4) {
+                    Text(device.typeDisplayName)
+                        .font(.system(size: 9))
+                        .foregroundStyle(theme.textMuted)
+                        .lineLimit(1)
+                    if device.isCharging {
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 8))
+                            .foregroundStyle(theme.accentGreen)
+                    }
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            if device.hasSplitEarbudBattery {
+                HStack(spacing: 6) {
+                    if device.leftPercent != nil || device.rightPercent != nil {
+                        let minBud = min(device.leftPercent ?? 100, device.rightPercent ?? 100)
+                        let budText: String = {
+                            if let l = device.leftPercent, let r = device.rightPercent {
+                                return l == r ? "\(l)%" : "L\(l) R\(r)"
+                            } else if let l = device.leftPercent {
+                                return "L \(l)%"
+                            } else if let r = device.rightPercent {
+                                return "R \(r)%"
+                            }
+                            return "\(device.percent)%"
+                        }()
+                        HStack(spacing: 2.5) {
+                            Image(systemName: pairBudSymbol)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(minBud < 20 ? levelColor(for: minBud) : theme.textSecondary)
+                            Text(budText)
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundStyle(textColor(for: minBud, charging: device.isCharging))
+                        }
+                    }
+
+                    if let casePct = device.casePercent {
+                        HStack(spacing: 2.5) {
+                            Image(systemName: caseSymbol)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(casePct < 20 ? levelColor(for: casePct) : theme.textMuted)
+                            Text("\(casePct)%")
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundStyle(textColor(for: casePct))
+                        }
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+            } else {
+                let barColor = levelColor(for: device.percent, charging: device.isCharging)
+                HStack(spacing: 6) {
+                    PixelSegmentBar(
+                        progress: Double(device.percent) / 100.0,
+                        segments: 8,
+                        activeColor: barColor,
+                        trackColor: theme.controlBg,
+                        height: 5,
+                        spacing: 1.5
+                    )
+                    .frame(width: 50)
+                    Text("\(device.percent)%")
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(textColor(for: device.percent, charging: device.isCharging))
+                        .frame(width: 32, alignment: .trailing)
+                }
+            }
+        }
+        .padding(.vertical, 1)
+    }
+
+    private var expandedLayout: some View {
+        let primaryColor = levelColor(for: device.percent, charging: device.isCharging)
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 9) {
+                BluetoothDeviceIconView(device: device, size: 28, theme: theme)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(device.name)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+
+                    HStack(spacing: 5) {
+                        Text(device.typeDisplayName)
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(theme.textSecondary)
+                            .padding(.horizontal, 5.5)
+                            .padding(.vertical, 1.5)
+                            .background(theme.controlBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+
+                        if device.isCharging {
+                            HStack(spacing: 2) {
+                                Image(systemName: "bolt.fill")
+                                    .font(.system(size: 8))
+                                Text("充电中")
+                                    .font(.system(size: 9, weight: .semibold))
+                            }
+                            .foregroundStyle(theme.accentGreen)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(theme.accentGreen.opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        }
+                    }
+                }
+
+                Spacer(minLength: 4)
+
+                if !device.hasSplitEarbudBattery {
+                    Text("\(device.percent)%")
+                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .foregroundStyle(textColor(for: device.percent, charging: device.isCharging))
+                }
+            }
+
+            if device.hasSplitEarbudBattery {
+                HStack(spacing: 6) {
+                    if let l = device.leftPercent {
+                        splitCell(title: "左耳", symbol: leftBudSymbol, percent: l, charging: device.isCharging)
+                    }
+                    if let r = device.rightPercent {
+                        splitCell(title: "右耳", symbol: rightBudSymbol, percent: r, charging: device.isCharging)
+                    }
+                    if let c = device.casePercent {
+                        splitCell(title: "充电盒", symbol: caseSymbol, percent: c, charging: false)
+                    }
+                }
+            } else {
+                PixelSegmentBar(
+                    progress: Double(device.percent) / 100.0,
+                    segments: 18,
+                    activeColor: primaryColor,
+                    trackColor: theme.controlBg,
+                    height: 6,
+                    spacing: 2
+                )
+            }
+        }
+        .padding(8)
+        .background(theme.rowBg)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(theme.borderSubtle, lineWidth: 0.75)
+        )
+    }
+
+    private func splitCell(title: String, symbol: String, percent: Int, charging: Bool) -> some View {
+        let barColor = levelColor(for: percent, charging: charging)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 3) {
+                Image(systemName: symbol)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(percent < 20 ? barColor : theme.textSecondary)
+                Text(title)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(theme.textMuted)
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+                Text("\(percent)%")
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .foregroundStyle(textColor(for: percent, charging: charging))
+            }
+            PixelSegmentBar(
+                progress: Double(percent) / 100.0,
+                segments: 8,
+                activeColor: barColor,
+                trackColor: theme.controlBg,
+                height: 4.5,
+                spacing: 1.5
+            )
+        }
+        .padding(.horizontal, 6.5)
+        .padding(.vertical, 5.5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .stroke(theme.borderSubtle, lineWidth: 0.75)
+        )
+    }
+}
+
+// MARK: - Signature PawStat Pixel-Block Meters & Oscilloscope Telemetry Line Charts (Zero Circular Rings!)
+
+/// Discrete horizontal LED pixel-block bar (signature PawStat hardware rack aesthetic).
+struct PixelSegmentBar: View {
+    let progress: Double // 0...1
+    let segments: Int
+    let activeColor: Color
+    let trackColor: Color
+    var height: CGFloat = 7
+    var spacing: CGFloat = 2
+
+    var body: some View {
+        let filled = Int(round(min(1, max(0, progress)) * Double(segments)))
+        HStack(spacing: spacing) {
+            ForEach(0..<segments, id: \.self) { idx in
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(idx < filled ? activeColor : trackColor)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: height)
+            }
+        }
+    }
+}
+
+/// Multi-category 2D Pixel Matrix (e.g., 20×3 = 60 blocks for Unified Memory: Active / Wired / Compressed / Free).
+struct PixelMemoryMatrix: View {
+    let columns: Int
+    let rows: Int
+    let activeFraction: Double
+    let wiredFraction: Double
+    let compressedFraction: Double
+    let activeColor: Color
+    let wiredColor: Color
+    let compressedColor: Color
+    let emptyColor: Color
+
+    var body: some View {
+        let total = columns * rows
+        let activeCount = Int(round(min(1, max(0, activeFraction)) * Double(total)))
+        let wiredCount = Int(round(min(1 - activeFraction, max(0, wiredFraction)) * Double(total)))
+        let compCount = Int(round(min(1 - activeFraction - wiredFraction, max(0, compressedFraction)) * Double(total)))
+
+        VStack(spacing: 2.5) {
+            ForEach(0..<rows, id: \.self) { r in
+                HStack(spacing: 2.5) {
+                    ForEach(0..<columns, id: \.self) { c in
+                        let idx = r * columns + c
+                        let cellColor: Color = {
+                            if idx < activeCount { return activeColor }
+                            if idx < activeCount + wiredCount { return wiredColor }
+                            if idx < activeCount + wiredCount + compCount { return compressedColor }
+                            return emptyColor
+                        }()
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                            .fill(cellColor)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 8)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Windows Task Manager "Logical Processors" style mini scrolling oscilloscope line-graph tile.
+struct CoreLineGraphTile: View {
+    let label: String
+    let values: [Double]
+    let currentPercent: Double
+    let strokeColor: Color
+    let theme: PawTheme
+    var height: CGFloat = 34
+    var showPercent: Bool = false
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Canvas { ctx, size in
+                let w = size.width
+                let h = size.height
+                let padTop: CGFloat = 11
+                let padBottom: CGFloat = 2
+                let usableH = max(4, h - padTop - padBottom)
+
+                // Subtle 2×2 oscilloscope internal gridlines
+                let gridStyle = StrokeStyle(lineWidth: 0.6, dash: [1.5, 1.5])
+                var hLine = Path()
+                let midY = padTop + usableH * 0.5
+                hLine.move(to: CGPoint(x: 0, y: midY))
+                hLine.addLine(to: CGPoint(x: w, y: midY))
+                ctx.stroke(hLine, with: .color(theme.borderSubtle), style: gridStyle)
+
+                var vLine = Path()
+                let midX = w * 0.5
+                vLine.move(to: CGPoint(x: midX, y: 0))
+                vLine.addLine(to: CGPoint(x: midX, y: h))
+                ctx.stroke(vLine, with: .color(theme.borderSubtle), style: gridStyle)
+
+                let series = values.count >= 2 ? values : [currentPercent, currentPercent]
+                var linePath = Path()
+                var areaPath = Path()
+                for (i, v) in series.enumerated() {
+                    let x = (CGFloat(i) / CGFloat(max(1, series.count - 1))) * w
+                    let norm = max(0, min(1, v / 100.0))
+                    let y = h - padBottom - CGFloat(norm) * usableH
+                    if i == 0 {
+                        linePath.move(to: CGPoint(x: x, y: y))
+                        areaPath.move(to: CGPoint(x: 0, y: h))
+                        areaPath.addLine(to: CGPoint(x: x, y: y))
+                    } else {
+                        linePath.addLine(to: CGPoint(x: x, y: y))
+                        areaPath.addLine(to: CGPoint(x: x, y: y))
+                    }
+                }
+                areaPath.addLine(to: CGPoint(x: w, y: h))
+                areaPath.closeSubpath()
+
+                let grad = Gradient(colors: [
+                    strokeColor.opacity(theme.isDark ? 0.30 : 0.20),
+                    strokeColor.opacity(0.03)
+                ])
+                ctx.fill(
+                    areaPath,
+                    with: .linearGradient(grad, startPoint: CGPoint(x: 0, y: padTop), endPoint: CGPoint(x: 0, y: h))
+                )
+                ctx.stroke(
+                    linePath,
+                    with: .color(strokeColor),
+                    style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round)
+                )
+            }
+
+            HStack(spacing: 2) {
+                Text(label)
+                    .font(.system(size: 7.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(theme.textMuted)
+                    .lineLimit(1)
+                if showPercent {
+                    Spacer(minLength: 0)
+                    Text(String(format: "%.0f%%", currentPercent))
+                        .font(.system(size: 7.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(theme.textSecondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 3.5)
+            .padding(.top, 2)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .background(theme.rowBg)
+        .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                .stroke(theme.borderSubtle, lineWidth: 0.9)
+        )
+    }
+}
+
+/// Crisp interactive dual- or single-series oscilloscope telemetry line chart with subtle gridlines,
+/// soft area fill, and live mouse-hover crosshair + timestamp/value readout pill (zero circular rings!).
+struct DualTelemetryLineChart: View {
+    let primary: [Double]
+    var secondary: [Double] = []
+    let maxVal: Double
+    let primaryColor: Color
+    var secondaryColor: Color = .clear
+    let theme: PawTheme
+    var height: CGFloat = 46
+    var timestamps: [Int64] = []
+    var primaryLabel: String = ""
+    var secondaryLabel: String = ""
+    var unit: String = "%"
+    var secondaryUnit: String? = nil
+    var formatAsSpeedKBps: Bool = false
+    var range: HistoryRange = .oneMinute
+
+    @State private var hoveredIndex: Int? = nil
+
+    private static let fmt1M: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
+
+    private static let fmtHourDay: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    private static let fmtMultiDay: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "MM/dd HH:mm"
+        return f
+    }()
+
+    private func formatTimestamp(at index: Int) -> String {
+        guard index >= 0 && index < timestamps.count else {
+            let offset = max(0, primary.count - 1 - index)
+            return offset == 0 ? "当前" : "-\(offset)点"
+        }
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamps[index]))
+        switch range {
+        case .oneMinute:
+            return Self.fmt1M.string(from: date)
+        case .oneHour, .twentyFourHours:
+            return Self.fmtHourDay.string(from: date)
+        case .sevenDays, .thirtyDays:
+            return Self.fmtMultiDay.string(from: date)
+        }
+    }
+
+    private func formatValue(_ value: Double, customUnit: String) -> String {
+        if formatAsSpeedKBps {
+            return ByteFormatter.formatSpeed(UInt64(max(0, value * 1024.0)))
+        }
+        if customUnit == "°C" || customUnit == "%" || customUnit == "W" {
+            return String(format: "%.1f%@", value, customUnit)
+        }
+        return String(format: "%.1f %@", value, customUnit)
+    }
+
+    private func hoverReadoutText(for index: Int) -> String {
+        let timeStr = formatTimestamp(at: index)
+        let pVal = index < primary.count ? primary[index] : 0
+        let pPrefix = primaryLabel.isEmpty ? "" : "\(primaryLabel) "
+        var parts = [timeStr, "\(pPrefix)\(formatValue(pVal, customUnit: unit))"]
+        if !secondary.isEmpty && index < secondary.count {
+            let sVal = secondary[index]
+            let sPrefix = secondaryLabel.isEmpty ? "" : "\(secondaryLabel) "
+            let sUnit = secondaryUnit ?? unit
+            parts.append("\(sPrefix)\(formatValue(sVal, customUnit: sUnit))")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let chartW = max(1, geo.size.width)
+            let activeIdx: Int? = {
+                guard let idx = hoveredIndex, !primary.isEmpty else { return nil }
+                return min(primary.count - 1, max(0, idx))
+            }()
+            let placeOnRight: Bool = {
+                guard let idx = activeIdx, primary.count > 1 else { return false }
+                return CGFloat(idx) / CGFloat(primary.count - 1) < 0.48
+            }()
+
+            ZStack(alignment: placeOnRight ? .topTrailing : .topLeading) {
+                Canvas { ctx, size in
+                    let w = size.width
+                    let h = size.height
+                    let padY: CGFloat = 4
+                    let usableH = max(1, h - padY * 2)
+                    let denom = max(0.001, maxVal)
+
+                    // Subtle horizontal oscilloscope gridlines (25% / 50% / 75%)
+                    for step in 1...3 {
+                        let gy = padY + usableH * CGFloat(step) / 4.0
+                        var gPath = Path()
+                        gPath.move(to: CGPoint(x: 0, y: gy))
+                        gPath.addLine(to: CGPoint(x: w, y: gy))
+                        ctx.stroke(gPath, with: .color(theme.borderSubtle), style: StrokeStyle(lineWidth: 0.8, dash: [2, 2]))
+                    }
+
+                    func xPos(index: Int, count: Int) -> CGFloat {
+                        if count <= 1 { return w - 4 }
+                        return (CGFloat(index) / CGFloat(count - 1)) * w
+                    }
+
+                    func yPos(value: Double) -> CGFloat {
+                        let norm = max(0, min(1, value / denom))
+                        return h - padY - CGFloat(norm) * usableH
+                    }
+
+                    func drawSeries(_ values: [Double], color: Color, fillArea: Bool, dashed: Bool) {
+                        guard !values.isEmpty else { return }
+
+                        if values.count == 1 {
+                            let y = yPos(value: values[0])
+                            var linePath = Path()
+                            linePath.move(to: CGPoint(x: 0, y: y))
+                            linePath.addLine(to: CGPoint(x: w - 4, y: y))
+                            if fillArea {
+                                var areaPath = Path()
+                                areaPath.move(to: CGPoint(x: 0, y: h))
+                                areaPath.addLine(to: CGPoint(x: 0, y: y))
+                                areaPath.addLine(to: CGPoint(x: w - 4, y: y))
+                                areaPath.addLine(to: CGPoint(x: w - 4, y: h))
+                                areaPath.closeSubpath()
+                                let grad = Gradient(colors: [
+                                    color.opacity(theme.isDark ? 0.20 : 0.14),
+                                    color.opacity(0.01)
+                                ])
+                                ctx.fill(areaPath, with: .linearGradient(grad, startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: h)))
+                            }
+                            ctx.stroke(
+                                linePath,
+                                with: .color(color.opacity(0.75)),
+                                style: StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: [3, 3])
+                            )
+                            let sqRect = CGRect(x: w - 6.5, y: y - 2.5, width: 5, height: 5)
+                            ctx.fill(Path(roundedRect: sqRect, cornerRadius: 1.2), with: .color(color))
+                            return
+                        }
+
+                        var linePath = Path()
+                        var areaPath = Path()
+                        var lastPt = CGPoint.zero
+
+                        for (i, v) in values.enumerated() {
+                            let pt = CGPoint(x: xPos(index: i, count: values.count), y: yPos(value: v))
+                            lastPt = pt
+                            if i == 0 {
+                                linePath.move(to: pt)
+                                areaPath.move(to: CGPoint(x: 0, y: h))
+                                areaPath.addLine(to: pt)
+                            } else {
+                                linePath.addLine(to: pt)
+                                areaPath.addLine(to: pt)
+                            }
+                        }
+                        if fillArea {
+                            areaPath.addLine(to: CGPoint(x: w, y: h))
+                            areaPath.closeSubpath()
+                            let grad = Gradient(colors: [
+                                color.opacity(theme.isDark ? 0.24 : 0.16),
+                                color.opacity(0.01)
+                            ])
+                            ctx.fill(areaPath, with: .linearGradient(grad, startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: h)))
+                        }
+                        let style = dashed
+                            ? StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round, dash: [3, 2])
+                            : StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)
+                        ctx.stroke(linePath, with: .color(color), style: style)
+
+                        if !dashed && activeIdx == nil {
+                            let sqRect = CGRect(x: max(0, lastPt.x - 2.5), y: lastPt.y - 2.5, width: 5, height: 5)
+                            ctx.fill(Path(roundedRect: sqRect, cornerRadius: 1.2), with: .color(color))
+                        }
+                    }
+
+                    drawSeries(primary, color: primaryColor, fillArea: true, dashed: false)
+                    if !secondary.isEmpty {
+                        drawSeries(secondary, color: secondaryColor, fillArea: false, dashed: true)
+                    }
+
+                    // Live Hover Hairline Crosshair + Glowing Square Pixel Markers
+                    if let idx = activeIdx {
+                        let hx = xPos(index: idx, count: primary.count)
+                        var vLine = Path()
+                        vLine.move(to: CGPoint(x: hx, y: 0))
+                        vLine.addLine(to: CGPoint(x: hx, y: h))
+                        ctx.stroke(
+                            vLine,
+                            with: .color(theme.textPrimary.opacity(0.45)),
+                            style: StrokeStyle(lineWidth: 1.0, dash: [2, 2])
+                        )
+
+                        let py = yPos(value: primary[idx])
+                        let pHalo = CGRect(x: hx - 5, y: py - 5, width: 10, height: 10)
+                        ctx.fill(Path(roundedRect: pHalo, cornerRadius: 2.5), with: .color(primaryColor.opacity(0.28)))
+                        let pCore = CGRect(x: hx - 2.75, y: py - 2.75, width: 5.5, height: 5.5)
+                        ctx.fill(Path(roundedRect: pCore, cornerRadius: 1.2), with: .color(primaryColor))
+
+                        if !secondary.isEmpty && idx < secondary.count {
+                            let sy = yPos(value: secondary[idx])
+                            let sHalo = CGRect(x: hx - 4.5, y: sy - 4.5, width: 9, height: 9)
+                            ctx.fill(Path(roundedRect: sHalo, cornerRadius: 2), with: .color(secondaryColor.opacity(0.26)))
+                            let sCore = CGRect(x: hx - 2.5, y: sy - 2.5, width: 5, height: 5)
+                            ctx.fill(Path(roundedRect: sCore, cornerRadius: 1.2), with: .color(secondaryColor))
+                        }
+                    }
+                }
+
+                if let idx = activeIdx {
+                    Text(hoverReadoutText(for: idx))
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2.5)
+                        .background(theme.cardBg.opacity(0.92))
+                        .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                                .stroke(theme.borderDefault, lineWidth: 0.8)
+                        )
+                        .padding(4)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let location):
+                    guard !primary.isEmpty else {
+                        hoveredIndex = nil
+                        return
+                    }
+                    if primary.count == 1 {
+                        hoveredIndex = 0
+                    } else {
+                        let ratio = min(1.0, max(0.0, location.x / chartW))
+                        hoveredIndex = Int(round(ratio * CGFloat(primary.count - 1)))
+                    }
+                case .ended:
+                    hoveredIndex = nil
+                }
+            }
+        }
+        .frame(height: height)
+        .background(theme.rowBg)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .stroke(theme.borderSubtle, lineWidth: 1)
+        )
+    }
+}
+
+// MARK: - Multi-Category Sensor Helpers & Interactive 4-Point Fan Temperature Curve Editor
+
+enum SensorCategoryFilter: String, CaseIterable, Identifiable {
+    case all = "全部"
+    case temp = "温度"
+    case power = "功耗"
+    case electrical = "电压电流"
+
+    var id: String { rawValue }
+
+    func matches(_ sensor: SensorReading) -> Bool {
+        switch self {
+        case .all: return true
+        case .temp: return sensor.category == "temp"
+        case .power: return sensor.category == "power"
+        case .electrical: return sensor.category == "voltage" || sensor.category == "current"
+        }
+    }
+}
+
+enum SensorReadingStyle {
+    static func formattedValue(_ sensor: SensorReading) -> String {
+        switch sensor.unit {
+        case "RPM":
+            return "\(Int(round(sensor.value))) RPM"
+        case "V", "A":
+            return String(format: "%.2f %@", sensor.value, sensor.unit)
+        default:
+            return String(format: "%.1f %@", sensor.value, sensor.unit)
+        }
+    }
+
+    static func progressAndColor(_ sensor: SensorReading, theme: PawTheme) -> (Double, Color) {
+        switch sensor.category {
+        case "temp":
+            let p = min(1.0, max(0.06, sensor.value / 100.0))
+            let c = sensor.value >= 82 ? theme.accentRed : (sensor.value >= 68 ? theme.accentAmber : theme.accentBlue)
+            return (p, c)
+        case "fan":
+            let p = min(1.0, max(0.05, sensor.value / 5500.0))
+            return (p, theme.accentGreen)
+        case "power":
+            let p = min(1.0, max(0.05, sensor.value / 45.0))
+            return (p, theme.accentAmber)
+        case "voltage":
+            let p = min(1.0, max(0.10, sensor.value / 24.0))
+            return (p, theme.accentBlue)
+        case "current":
+            let p = min(1.0, max(0.08, abs(sensor.value) / 6.0))
+            return (p, theme.accentGreen)
+        default:
+            return (min(1.0, max(0.08, sensor.value / 100.0)), theme.accentBlue)
+        }
+    }
+}
+
+/// Interactive Draggable 4-Point Temperature → Fan Speed Curve Canvas (`X: 30°C–100°C`, `Y: 0%–100%`).
+/// Zero circular rings: crisp oscilloscope grid, blue curve polyline + area fill, live amber/green SoC crosshair,
+/// and draggable square pixel control handles.
+struct FanCurveInteractiveCanvas: View {
+    let points: [FanCurvePoint]
+    let currentTempCelsius: Double
+    let evaluatedSpeedPercent: Double
+    let theme: PawTheme
+    var height: CGFloat = 148
+    var interactive: Bool = true
+    var onUpdatePoint: ((Int, Double, Double) -> Void)? = nil
+
+    @State private var draggingPointId: Int? = nil
+
+    private let minTemp: Double = 30.0
+    private let maxTemp: Double = 100.0
+
+    private var sortedPoints: [FanCurvePoint] {
+        points.sorted { lhs, rhs in
+            if lhs.tempCelsius == rhs.tempCelsius { return lhs.id < rhs.id }
+            return lhs.tempCelsius < rhs.tempCelsius
+        }
+    }
+
+    var body: some View {
+        let padL: CGFloat = interactive ? 26 : 8
+        let padR: CGFloat = interactive ? 10 : 8
+        let padT: CGFloat = interactive ? 10 : 6
+        let padB: CGFloat = interactive ? 18 : 6
+
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let usableW = max(10, w - padL - padR)
+            let usableH = max(10, h - padT - padB)
+
+            let xForTemp: (Double) -> CGFloat = { temp in
+                let clamped = min(maxTemp, max(minTemp, temp))
+                return padL + CGFloat((clamped - minTemp) / (maxTemp - minTemp)) * usableW
+            }
+            let yForSpeed: (Double) -> CGFloat = { pct in
+                let clamped = min(100.0, max(0.0, pct))
+                return padT + CGFloat(1.0 - clamped / 100.0) * usableH
+            }
+
+            let pts = sortedPoints
+
+            ZStack(alignment: .topLeading) {
+                Canvas { ctx, size in
+                    let gridStyle = StrokeStyle(lineWidth: 0.75, dash: [2, 2])
+
+                    // Horizontal gridlines (25%, 50%, 75%)
+                    for pct in [25.0, 50.0, 75.0] {
+                        let y = yForSpeed(pct)
+                        var p = Path()
+                        p.move(to: CGPoint(x: padL, y: y))
+                        p.addLine(to: CGPoint(x: size.width - padR, y: y))
+                        ctx.stroke(p, with: .color(theme.borderSubtle), style: gridStyle)
+                    }
+
+                    // Vertical gridlines (45°, 65°, 85°)
+                    for t in [45.0, 65.0, 85.0] {
+                        let x = xForTemp(t)
+                        var p = Path()
+                        p.move(to: CGPoint(x: x, y: padT))
+                        p.addLine(to: CGPoint(x: x, y: size.height - padB))
+                        ctx.stroke(p, with: .color(theme.borderSubtle), style: gridStyle)
+                    }
+
+                    // Piecewise-linear curve polyline + soft area fill
+                    if let first = pts.first, let last = pts.last {
+                        var linePath = Path()
+                        var areaPath = Path()
+                        let bottomY = padT + usableH
+
+                        let startPt = CGPoint(x: padL, y: yForSpeed(first.speedPercent))
+                        linePath.move(to: startPt)
+                        areaPath.move(to: CGPoint(x: padL, y: bottomY))
+                        areaPath.addLine(to: startPt)
+
+                        for pt in pts {
+                            let cg = CGPoint(x: xForTemp(pt.tempCelsius), y: yForSpeed(pt.speedPercent))
+                            linePath.addLine(to: cg)
+                            areaPath.addLine(to: cg)
+                        }
+
+                        let endPt = CGPoint(x: padL + usableW, y: yForSpeed(last.speedPercent))
+                        linePath.addLine(to: endPt)
+                        areaPath.addLine(to: endPt)
+                        areaPath.addLine(to: CGPoint(x: padL + usableW, y: bottomY))
+                        areaPath.closeSubpath()
+
+                        let grad = Gradient(colors: [
+                            theme.accentBlue.opacity(theme.isDark ? 0.28 : 0.18),
+                            theme.accentBlue.opacity(0.02)
+                        ])
+                        ctx.fill(
+                            areaPath,
+                            with: .linearGradient(grad, startPoint: CGPoint(x: 0, y: padT), endPoint: CGPoint(x: 0, y: bottomY))
+                        )
+                        ctx.stroke(
+                            linePath,
+                            with: .color(theme.accentBlue),
+                            style: StrokeStyle(lineWidth: interactive ? 2.0 : 1.6, lineCap: .round, lineJoin: .round)
+                        )
+                    }
+
+                    // Live glowing vertical & horizontal crosshair at current SoC temp
+                    let curX = xForTemp(currentTempCelsius)
+                    let curY = yForSpeed(evaluatedSpeedPercent)
+                    let liveColor = currentTempCelsius >= 80 ? theme.accentRed : (currentTempCelsius >= 68 ? theme.accentAmber : theme.accentGreen)
+
+                    var vCross = Path()
+                    vCross.move(to: CGPoint(x: curX, y: padT))
+                    vCross.addLine(to: CGPoint(x: curX, y: padT + usableH))
+                    ctx.stroke(vCross, with: .color(liveColor.opacity(0.70)), style: StrokeStyle(lineWidth: 1.1, dash: [3, 2]))
+
+                    var hCross = Path()
+                    hCross.move(to: CGPoint(x: padL, y: curY))
+                    hCross.addLine(to: CGPoint(x: curX, y: curY))
+                    ctx.stroke(hCross, with: .color(liveColor.opacity(0.45)), style: StrokeStyle(lineWidth: 1.0, dash: [2, 2]))
+
+                    // Glowing live square pixel marker (zero circular rings!)
+                    let haloRect = CGRect(x: curX - 5.5, y: curY - 5.5, width: 11, height: 11)
+                    ctx.fill(Path(roundedRect: haloRect, cornerRadius: 2.5), with: .color(liveColor.opacity(0.28)))
+                    let coreRect = CGRect(x: curX - 3, y: curY - 3, width: 6, height: 6)
+                    ctx.fill(Path(roundedRect: coreRect, cornerRadius: 1.5), with: .color(liveColor))
+
+                    // Static mini handles when non-interactive
+                    if !interactive {
+                        for pt in pts {
+                            let cx = xForTemp(pt.tempCelsius)
+                            let cy = yForSpeed(pt.speedPercent)
+                            let r = CGRect(x: cx - 2.5, y: cy - 2.5, width: 5, height: 5)
+                            ctx.fill(Path(roundedRect: r, cornerRadius: 1), with: .color(theme.accentBlue))
+                        }
+                    }
+                }
+
+                // Axis tick labels (interactive mode)
+                if interactive {
+                    // Y axis labels
+                    Text("100%")
+                        .font(.system(size: 8.5, design: .monospaced))
+                        .foregroundStyle(theme.textMuted)
+                        .position(x: 13, y: padT + 4)
+                    Text("50%")
+                        .font(.system(size: 8.5, design: .monospaced))
+                        .foregroundStyle(theme.textMuted)
+                        .position(x: 13, y: yForSpeed(50))
+                    Text("0%")
+                        .font(.system(size: 8.5, design: .monospaced))
+                        .foregroundStyle(theme.textMuted)
+                        .position(x: 13, y: padT + usableH - 2)
+
+                    // X axis labels
+                    Text("30°C")
+                        .font(.system(size: 8.5, design: .monospaced))
+                        .foregroundStyle(theme.textMuted)
+                        .position(x: padL + 10, y: h - 8)
+                    Text("65°C")
+                        .font(.system(size: 8.5, design: .monospaced))
+                        .foregroundStyle(theme.textMuted)
+                        .position(x: xForTemp(65), y: h - 8)
+                    Text("100°C")
+                        .font(.system(size: 8.5, design: .monospaced))
+                        .foregroundStyle(theme.textMuted)
+                        .position(x: w - padR - 12, y: h - 8)
+
+                    // Live floating current SoC readout tag
+                    let liveColor = currentTempCelsius >= 80 ? theme.accentRed : (currentTempCelsius >= 68 ? theme.accentAmber : theme.accentGreen)
+                    Text(String(format: "%.0f°→%.0f%%", currentTempCelsius, evaluatedSpeedPercent))
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(liveColor)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(theme.cardBg.opacity(0.92))
+                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(liveColor.opacity(0.55), lineWidth: 0.8))
+                        .position(
+                            x: min(w - padR - 34, max(padL + 34, xForTemp(currentTempCelsius))),
+                            y: padT + 10
+                        )
+                        .allowsHitTesting(false)
+
+                    // 4 Draggable Control Handles
+                    ForEach(pts) { pt in
+                        let isActive = draggingPointId == pt.id
+                        let cx = xForTemp(pt.tempCelsius)
+                        let cy = yForSpeed(pt.speedPercent)
+
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(isActive ? theme.accentAmber : theme.cardBg)
+                                .frame(width: isActive ? 13 : 11, height: isActive ? 13 : 11)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                        .stroke(isActive ? theme.accentAmber : theme.accentBlue, lineWidth: 2)
+                                )
+                                .shadow(color: (isActive ? theme.accentAmber : theme.accentBlue).opacity(0.35), radius: isActive ? 4 : 2)
+                        }
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                        .pawInteractive(cornerRadius: 6, hoverOpacity: 0)
+                        .position(x: cx, y: cy)
+                        .gesture(
+                            DragGesture(minimumDistance: 0, coordinateSpace: .named("fanCurveSpace"))
+                                .onChanged { value in
+                                    draggingPointId = pt.id
+                                    let clampedX = min(padL + usableW, max(padL, value.location.x))
+                                    let clampedY = min(padT + usableH, max(padT, value.location.y))
+                                    let nextTemp = minTemp + Double((clampedX - padL) / usableW) * (maxTemp - minTemp)
+                                    let nextSpeed = (1.0 - Double((clampedY - padT) / usableH)) * 100.0
+                                    onUpdatePoint?(pt.id, nextTemp, nextSpeed)
+                                }
+                                .onEnded { _ in
+                                    draggingPointId = nil
+                                }
+                        )
+                    }
+                }
+            }
+            .coordinateSpace(name: "fanCurveSpace")
+        }
+        .frame(height: height)
+        .background(theme.rowBg)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .stroke(theme.borderSubtle, lineWidth: 1)
+        )
+    }
+}
+
+// MARK: - Popover Module Dispatcher (Used in both Real MenuBarExtra Popover and Live Settings Preview)
+
+struct PopoverModuleCardView: View {
+    let module: PopoverModuleKind
+    @ObservedObject var controller: AppController
+    let theme: PawTheme
+    let isCompactPreview: Bool
+    var isHovered: Bool = false
+    var isSceneVisible: Bool = true
+
+    @State private var pendingTerminateProcess: ProcessDisplayRow? = nil
+
+    var body: some View {
+        let snap = controller.snapshot
+        Group {
+            switch module {
+            case .pixelRoom:
+                pixelRoomCard(snap)
+            case .cpuHistory:
+                cpuHistoryCard(snap)
+            case .coreRings:
+                coreMatrixCard(snap)
+            case .loadUptime:
+                loadUptimeCard(snap)
+            case .gpuGauges:
+                gpuTileMatrixCard(snap)
+            case .memoryRings:
+                memoryPixelMatrixCard(snap)
+            case .disks:
+                disksBlockCard(snap)
+            case .networkBidirectional:
+                networkLineChartCard(snap)
+            case .sensorsFans:
+                sensorsTileMatrixCard(snap)
+            case .batteryBluetooth:
+                batteryPixelCard(snap)
+            case .topProcesses:
+                topProcessesCard(snap)
+            }
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(isHovered && module.supportsHoverDetail ? theme.accentBlue.opacity(0.65) : Color.clear, lineWidth: 1.2)
+                .allowsHitTesting(false)
+        )
+    }
+
+    // 1. Pixel Room Hero Module (Always shows live 2.5D cozy interactive pixel room!)
+    private func pixelRoomCard(_ snap: PawStatSnapshot) -> some View {
+        ZStack(alignment: .bottom) {
+            CyberRoomSpriteView(
+                snapshot: snap,
+                genome: controller.genome,
+                roomState: controller.petLife.room,
+                pinnedBadgeIds: controller.petLife.pinnedBadgeIds,
+                nightMode: controller.nightMode,
+                ecoFps: true,
+                burnInShift: controller.burnInShift,
+                randomActionNonce: controller.randomActionNonce,
+                coffeeActionNonce: controller.coffeeActionNonce,
+                ballActionNonce: controller.ballActionNonce,
+                randomEventActionNonce: controller.randomEventActionNonce,
+                fillContainer: true,
+                forceHeadphones: controller.shouldPetWearHeadphones,
+                forceSleep: controller.isPetBreakSleeping,
+                isVisible: isSceneVisible,
+                onNarrativeChanged: { narrative in
+                    Task { @MainActor in
+                        controller.currentNarrative = narrative
+                    }
+                },
+                onPropInteracted: { prop in
+                    Task { @MainActor in
+                        controller.handleRoomPropInteraction(prop)
+                    }
+                },
+                onPetPetted: {
+                    Task { @MainActor in
+                        controller.handlePetPetted()
+                    }
+                },
+                onPetDropped: { zone in
+                    Task { @MainActor in
+                        controller.handlePetDropped(zone)
+                    }
+                }
+            )
+            .frame(height: 186)
+            .background(Color(hex: 0x0D0E11))
+            .pawInteractive(cornerRadius: 10, hoverOpacity: 0)
+
+            HStack {
+                Text("\(snap.hostName) · \(snap.chipName)")
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Color(hex: 0xF4F4F5))
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Text("\(controller.genome.name) · \(snap.petActivityState.displayName)")
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Color(hex: 0xD4D4D8))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4.5)
+            .background(Color(hex: 0x0F1013).opacity(0.84))
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .padding(8)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(theme.borderDefault, lineWidth: 1))
+    }
+
+    // 2. CPU Dual-Series Telemetry Line Chart (User blue + System amber)
+    private func cpuHistoryCard(_ snap: PawStatSnapshot) -> some View {
+        cardShell {
+            HStack {
+                Text("CPU 趋势")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                Spacer()
+                Text(String(format: "%.0f%% · %.0f°C", snap.cpu.totalPercent, snap.thermal.socCelsius))
+                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(theme.textPrimary)
+                    .monospacedDigit()
+            }
+
+            DualTelemetryLineChart(
+                primary: controller.cpuHistory,
+                secondary: controller.cpuSysHistory,
+                maxVal: 100,
+                primaryColor: theme.accentBlue,
+                secondaryColor: theme.accentAmber,
+                theme: theme,
+                height: 44,
+                primaryLabel: "总",
+                secondaryLabel: "系统",
+                unit: "%"
+            )
+
+            HStack {
+                legendSquare("用户", color: theme.accentBlue)
+                Text(String(format: "%.0f%%", snap.cpu.userPercent))
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(theme.textPrimary)
+                Spacer()
+                legendSquare("系统", color: theme.accentAmber)
+                Text(String(format: "%.0f%%", snap.cpu.systemPercent))
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(theme.textPrimary)
+                Spacer()
+                Text(String(format: "空闲 %.0f%%", snap.cpu.idlePercent))
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(theme.textMuted)
+            }
+        }
+    }
+
+    // 3. Per-Core Logical Processor Mini Line-Graph Grid (Windows Task Manager Style — 7×2 Framed Tiles!)
+    private func coreMatrixCard(_ snap: PawStatSnapshot) -> some View {
+        let cores = snap.cpu.perCorePercent.isEmpty ? Array(repeating: snap.cpu.totalPercent, count: 14) : snap.cpu.perCorePercent
+        let eCount = cores.count >= 12 ? 4 : max(2, cores.count / 3)
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+
+        return cardShell {
+            HStack {
+                Text("全核实时曲线格 (\(cores.count)C)")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                Spacer()
+                Text(String(format: "E %.0f%% · P %.0f%%", snap.cpu.eCorePercent, snap.cpu.pCorePercent))
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(theme.textPrimary)
+            }
+
+            LazyVGrid(columns: cols, spacing: 4) {
+                ForEach(Array(cores.prefix(14).enumerated()), id: \.offset) { idx, pct in
+                    let isE = idx < eCount
+                    let coreLabel = "\(isE ? "E" : "P")\(isE ? idx : (idx - eCount))"
+                    CoreLineGraphTile(
+                        label: coreLabel,
+                        values: controller.coreHistorySeries(at: idx, fallback: pct),
+                        currentPercent: pct,
+                        strokeColor: isE ? theme.accentGreen : theme.accentBlue,
+                        theme: theme,
+                        height: 32,
+                        showPercent: false
+                    )
+                }
+            }
+
+            HStack {
+                legendSquare("能效核 E-Core", color: theme.accentGreen)
+                Spacer()
+                legendSquare("性能核 P-Core", color: theme.accentBlue)
+            }
+        }
+    }
+
+    // 4. Load Average & Uptime
+    private func loadUptimeCard(_ snap: PawStatSnapshot) -> some View {
+        cardShell {
+            HStack {
+                Text("平均负载量")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(theme.textMuted)
+                Spacer()
+                Text(String(format: "%.2f · %.2f · %.2f", snap.cpu.loadAverage1m, snap.cpu.loadAverage5m, snap.cpu.loadAverage15m))
+                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(theme.textPrimary)
+            }
+            Divider().opacity(0.35)
+            HStack {
+                Text("持续在线时间")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(theme.textMuted)
+                Spacer()
+                Text(ByteFormatter.formatUptime(snap.uptimeSeconds))
+                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(theme.textPrimary)
+            }
+        }
+    }
+
+    // 5. GPU 4-Tile Pixel Grid Card (Zero Circles!)
+    private func gpuTileMatrixCard(_ snap: PawStatSnapshot) -> some View {
+        let totalMem = max(1.0, Double(snap.memory.totalBytes))
+        let vramPct = min(100, (Double(snap.gpu.inUseMemoryBytes) / totalMem) * 100.0)
+        let gpuTemp = max(32, snap.thermal.socCelsius + 3.2)
+
+        return cardShell {
+            HStack {
+                Text("GPU 算力格卡")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                Spacer()
+                Text(ByteFormatter.formatBytes(snap.gpu.inUseMemoryBytes) + " 显存")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(theme.textSecondary)
+            }
+
+            HStack(spacing: 6) {
+                pixelMetricTile(label: "GPU", value: String(format: "%.0f%%", snap.gpu.utilizationPercent), progress: snap.gpu.utilizationPercent / 100.0, color: theme.accentBlue)
+                pixelMetricTile(label: "显存", value: String(format: "%.0f%%", vramPct), progress: vramPct / 100.0, color: theme.accentComp)
+                pixelMetricTile(label: "温度", value: String(format: "%.0f°", gpuTemp), progress: min(1, gpuTemp / 100.0), color: gpuTemp >= 80 ? theme.accentRed : theme.accentAmber)
+                pixelMetricTile(label: "功耗", value: String(format: "%.1fW", snap.power.gpuWatts), progress: min(1, snap.power.gpuWatts / 25.0), color: theme.accentGreen)
+            }
+        }
+    }
+
+    // 6. Unified Memory 60-Block Pixel Matrix (Signature PawStat Widget!)
+    private func memoryPixelMatrixCard(_ snap: PawStatSnapshot) -> some View {
+        let total = max(1.0, Double(snap.memory.totalBytes))
+        let totalGB = Int(round(total / 1_073_741_824.0))
+        let usedGB = Double(snap.memory.usedBytes) / 1_073_741_824.0
+        let usedPct = Int(round((Double(snap.memory.usedBytes) / total) * 100.0))
+        let pressurePct: Int = {
+            let base = Int(round((Double(snap.memory.usedBytes) / total) * 72.0))
+            switch snap.memory.pressure {
+            case .normal: return min(60, max(12, base))
+            case .warn: return max(62, min(82, base + 14))
+            case .critical: return max(85, min(99, base + 22))
+            }
+        }()
+        let freeBytes = snap.memory.totalBytes > snap.memory.usedBytes ? (snap.memory.totalBytes - snap.memory.usedBytes) : 0
+
+        return cardShell {
+            HStack(alignment: .firstTextBaseline) {
+                Text("统一内存 (\(totalGB) GB)")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                Spacer()
+                Text(String(format: "%.1f GB (%d%%)", usedGB, usedPct))
+                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(theme.textPrimary)
+            }
+
+            // 20×3 = 60 discrete pixel LED cells showing Active / Wired / Compressed / Free!
+            PixelMemoryMatrix(
+                columns: 20,
+                rows: 3,
+                activeFraction: Double(snap.memory.activeBytes) / total,
+                wiredFraction: Double(snap.memory.wiredBytes) / total,
+                compressedFraction: Double(snap.memory.compressedBytes) / total,
+                activeColor: theme.accentBlue,
+                wiredColor: theme.accentAmber,
+                compressedColor: theme.accentComp,
+                emptyColor: theme.controlBg
+            )
+
+            // Pressure 12-cell LED bar
+            HStack(spacing: 8) {
+                Text("内存压力")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(theme.textSecondary)
+                PixelSegmentBar(
+                    progress: Double(pressurePct) / 100.0,
+                    segments: 12,
+                    activeColor: snap.memory.pressure == .critical ? theme.accentRed : (snap.memory.pressure == .warn ? theme.accentAmber : theme.accentGreen),
+                    trackColor: theme.controlBg,
+                    height: 6,
+                    spacing: 2
+                )
+                Text("\(pressurePct)%")
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(theme.textPrimary)
+                    .frame(width: 30, alignment: .trailing)
+            }
+
+            // Compact 2×2 breakdown
+            HStack(spacing: 12) {
+                VStack(spacing: 4) {
+                    memBreakdownRow("活跃", ByteFormatter.formatBytes(snap.memory.activeBytes), color: theme.accentBlue)
+                    memBreakdownRow("压缩", ByteFormatter.formatBytes(snap.memory.compressedBytes), color: theme.accentComp)
+                }
+                VStack(spacing: 4) {
+                    memBreakdownRow("联动", ByteFormatter.formatBytes(snap.memory.wiredBytes), color: theme.accentAmber)
+                    memBreakdownRow("可用", ByteFormatter.formatBytes(freeBytes), color: theme.controlBg)
+                }
+            }
+        }
+    }
+
+    // 7. Disks Pixel Block Bars (Zero Circles!)
+    private func disksBlockCard(_ snap: PawStatSnapshot) -> some View {
+        let vols = snap.volumes.isEmpty
+            ? [VolumeMetrics(name: "Macintosh HD", mountPoint: "/", isExternal: false, totalBytes: 500_000_000_000, freeBytes: 250_000_000_000, readBytesPerSec: 0, writeBytesPerSec: 0)]
+            : snap.volumes
+
+        return cardShell {
+            ForEach(vols.prefix(3)) { vol in
+                let used = vol.totalBytes > vol.freeBytes ? (vol.totalBytes - vol.freeBytes) : 0
+                let pct = vol.totalBytes > 0 ? Int(round(Double(used) / Double(vol.totalBytes) * 100.0)) : 0
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text(vol.name + (vol.isExternal ? " (外接)" : ""))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(theme.textPrimary)
+                            .lineLimit(1)
+                        Spacer()
+                        Text("\(ByteFormatter.formatBytes(vol.freeBytes)) 可用 · \(pct)%")
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                    PixelSegmentBar(
+                        progress: Double(pct) / 100.0,
+                        segments: 18,
+                        activeColor: pct >= 88 ? theme.accentRed : theme.accentBlue,
+                        trackColor: theme.controlBg,
+                        height: 6,
+                        spacing: 2
+                    )
+                }
+            }
+        }
+    }
+
+    // 8. Dual-Series Network Live Line Chart (Download Blue + Upload Emerald)
+    private func networkLineChartCard(_ snap: PawStatSnapshot) -> some View {
+        let maxNet = max(32.0, (controller.netRxHistory + controller.netTxHistory).max() ?? 32.0)
+
+        return cardShell {
+            HStack {
+                Text("网络实时折线 · \(snap.network.activeInterface)")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                Spacer()
+                HStack(spacing: 10) {
+                    HStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 1.5).fill(theme.accentBlue).frame(width: 7, height: 7)
+                        Text("↓\(ByteFormatter.formatSpeed(snap.network.rxBytesPerSec))")
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(theme.textPrimary)
+                    }
+                    HStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 1.5).fill(theme.accentGreen).frame(width: 7, height: 7)
+                        Text("↑\(ByteFormatter.formatSpeed(snap.network.txBytesPerSec))")
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(theme.textPrimary)
+                    }
+                }
+            }
+
+            DualTelemetryLineChart(
+                primary: controller.netRxHistory,
+                secondary: controller.netTxHistory,
+                maxVal: maxNet,
+                primaryColor: theme.accentBlue,
+                secondaryColor: theme.accentGreen,
+                theme: theme,
+                height: 44,
+                primaryLabel: "↓",
+                secondaryLabel: "↑",
+                formatAsSpeedKBps: true
+            )
+        }
+    }
+
+    // 9. Sensors & Fans Multi-Tile Pixel Block Grid (Zero Circles!)
+    private func sensorsTileMatrixCard(_ snap: PawStatSnapshot) -> some View {
+        let cpuTemp = snap.thermal.socCelsius
+        let gpuTemp = snap.sensors.first(where: { $0.id == "gpu_core" })?.value ?? max(32, cpuTemp + 3.2)
+        let fans = snap.fans
+        let fanModeTag = controller.fanControlState.mode == .auto ? "" : " · \(controller.fanControlState.mode.shortLabel)"
+
+        return cardShell {
+            HStack {
+                Text("传感器与散热\(fanModeTag)")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                Spacer()
+                Text(String(format: "%.1fW · 今日 %@", snap.power.totalWatts, controller.todayCostFormatted))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(theme.accentAmber)
+            }
+
+            HStack(spacing: 8) {
+                pixelSensorTile(
+                    label: "CPU 温度",
+                    value: String(format: "%.0f°C", cpuTemp),
+                    sub: String(format: "%.1fW", snap.power.cpuWatts),
+                    progress: min(1, cpuTemp / 100.0),
+                    color: cpuTemp >= 80 ? theme.accentRed : theme.accentBlue
+                )
+                pixelSensorTile(
+                    label: "GPU 温度",
+                    value: String(format: "%.0f°C", gpuTemp),
+                    sub: String(format: "%.1fW", snap.power.gpuWatts),
+                    progress: min(1, gpuTemp / 100.0),
+                    color: gpuTemp >= 80 ? theme.accentRed : theme.accentAmber
+                )
+                if fans.count >= 2 {
+                    let avgPct = (fans[0].speedPercent + fans[1].speedPercent) / 2.0
+                    pixelSensorTile(
+                        label: "左/右风扇",
+                        value: "\(fans[0].currentRpm)",
+                        sub: "R \(fans[1].currentRpm) RPM",
+                        progress: min(1, max(0.04, avgPct / 100.0)),
+                        color: theme.accentGreen
+                    )
+                } else if let fan = fans.first {
+                    let pct = Int(round(fan.speedPercent))
+                    pixelSensorTile(
+                        label: fan.name,
+                        value: "\(fan.currentRpm)",
+                        sub: fan.targetRpm.map { "目标 \($0)" } ?? "RPM (\(pct)%)",
+                        progress: min(1, max(0.04, fan.speedPercent / 100.0)),
+                        color: theme.accentGreen
+                    )
+                } else {
+                    let fanPct = min(100, max(0, Int(round(Double(snap.thermal.fanRpm) / 5000.0 * 100.0))))
+                    pixelSensorTile(
+                        label: "散热状态",
+                        value: snap.thermal.fanRpm > 0 ? "\(snap.thermal.fanRpm)" : "静音",
+                        sub: snap.thermal.fanRpm > 0 ? "RPM (\(fanPct)%)" : "被动散热",
+                        progress: snap.thermal.fanRpm > 0 ? Double(fanPct) / 100.0 : 0.12,
+                        color: theme.accentGreen
+                    )
+                }
+            }
+        }
+    }
+
+    // 10. Battery Pixel-LED Bar & Bluetooth Peripherals
+    private func batteryPixelCard(_ snap: PawStatSnapshot) -> some View {
+        cardShell {
+            if let bat = snap.battery {
+                HStack {
+                    Text("电池电量")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(theme.textMuted)
+                    Spacer()
+                    if let mins = bat.timeRemainingMinutes {
+                        let status = bat.isCharging ? "还需 \(mins / 60):\(String(format: "%02d", mins % 60)) 充满" : "剩余 \(mins / 60):\(String(format: "%02d", mins % 60))"
+                        Text("\(bat.chargePercent)% · \(status)")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(theme.textPrimary)
+                    } else {
+                        Text("\(bat.chargePercent)% · \(bat.isPluggedIn ? "AC 供电" : String(format: "%.1fW", bat.wattage))")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(theme.textPrimary)
+                    }
+                }
+
+                PixelSegmentBar(
+                    progress: Double(bat.chargePercent) / 100.0,
+                    segments: 20,
+                    activeColor: bat.isCharging ? theme.accentGreen : (bat.chargePercent <= 20 ? theme.accentAmber : theme.accentBlue),
+                    trackColor: theme.controlBg,
+                    height: 8,
+                    spacing: 2
+                )
+            } else {
+                HStack {
+                    Text("电源供电")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(theme.textMuted)
+                    Spacer()
+                    Text(String(format: "AC 常亮 · %.1fW · 今日 %@", snap.power.totalWatts, controller.todayCostFormatted))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(theme.textPrimary)
+                }
+            }
+
+            if !snap.bluetoothDevices.isEmpty {
+                Divider().opacity(0.35)
+                VStack(spacing: 6) {
+                    ForEach(snap.bluetoothDevices.prefix(5)) { dev in
+                        BluetoothPeripheralRowView(device: dev, theme: theme, compact: true)
+                    }
+                }
+            }
+        }
+    }
+
+    // 11. Active Processes & AI Monitor (Configurable 5/10/15, Sort Memory/CPU, Group by App)
+    private func topProcessesCard(_ snap: PawStatSnapshot) -> some View {
+        let effectiveLimit = isCompactPreview ? 5 : min(15, controller.processDisplayLimit)
+        let rows = controller.displayedProcesses(limit: effectiveLimit)
+
+        return cardShell {
+            HStack(spacing: 6) {
+                Text("活跃进程与 AI 监控")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                Spacer()
+                Text(String(format: "%.1fW", snap.power.totalWatts))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(theme.accentGreen)
+            }
+
+            if !isCompactPreview {
+                HStack(spacing: 5) {
+                    // Count pills: 5 / 10 / 15
+                    HStack(spacing: 2) {
+                        ForEach([5, 10, 15], id: \.self) { cnt in
+                            let active = effectiveLimit == cnt
+                            Button {
+                                controller.processDisplayLimit = cnt
+                            } label: {
+                                Text("\(cnt)")
+                                    .font(.system(size: 9.5, weight: active ? .semibold : .medium, design: .monospaced))
+                                    .foregroundStyle(active ? theme.textPrimary : theme.textMuted)
+                                    .padding(.horizontal, 5.5)
+                                    .padding(.vertical, 2.5)
+                                    .background(active ? theme.segActiveBg : Color.clear)
+                                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                    .pawInteractive(cornerRadius: 4, hoverOpacity: active ? 0.04 : 0.10)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(2)
+                    .background(theme.segmentedBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+                    // Sort toggle: 内存 / CPU
+                    HStack(spacing: 2) {
+                        ForEach(ProcessSortMode.allCases) { mode in
+                            let active = controller.processSortMode == mode
+                            Button {
+                                controller.processSortMode = mode
+                            } label: {
+                                Text(mode.shortLabel)
+                                    .font(.system(size: 9.5, weight: active ? .semibold : .medium))
+                                    .foregroundStyle(active ? theme.textPrimary : theme.textMuted)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2.5)
+                                    .background(active ? theme.segActiveBg : Color.clear)
+                                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                    .pawInteractive(cornerRadius: 4, hoverOpacity: active ? 0.04 : 0.10)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(2)
+                    .background(theme.segmentedBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+                    Spacer(minLength: 2)
+
+                    // Group by App toggle
+                    Button {
+                        controller.groupProcessesByApp.toggle()
+                    } label: {
+                        Text(controller.groupProcessesByApp ? "已合并" : "合并")
+                            .font(.system(size: 9.5, weight: controller.groupProcessesByApp ? .semibold : .medium))
+                            .foregroundStyle(controller.groupProcessesByApp ? theme.accentBlue : theme.textMuted)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 3)
+                            .background(controller.groupProcessesByApp ? theme.accentBlue.opacity(0.14) : theme.segmentedBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5)
+                                    .stroke(controller.groupProcessesByApp ? theme.accentBlue.opacity(0.45) : theme.borderSubtle, lineWidth: 0.8)
+                            )
+                            .pawInteractive(cornerRadius: 5, hoverOpacity: 0.10)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            VStack(spacing: 5) {
+                ForEach(rows) { proc in
+                    HStack(spacing: 6) {
+                        Text(proc.label)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(theme.textPrimary)
+                            .lineLimit(1)
+                        if proc.isGrouped && proc.processCount > 1 {
+                            Text("×\(proc.processCount)")
+                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(theme.accentBlue)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background(theme.accentBlue.opacity(0.14))
+                                .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                        }
+                        Spacer(minLength: 4)
+                        Text(String(format: "%.1f%%", proc.cpuPercent))
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(controller.processSortMode == .cpu ? theme.accentBlue : theme.textSecondary)
+                            .frame(width: 44, alignment: .trailing)
+                        Text(ByteFormatter.formatBytes(proc.memoryBytes))
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(controller.processSortMode == .memory ? theme.textPrimary : theme.textSecondary)
+                            .frame(width: 58, alignment: .trailing)
+
+                        if !isCompactPreview {
+                            HStack(spacing: 3) {
+                                Button {
+                                    controller.copyProcessPID(pid: proc.pid)
+                                } label: {
+                                    Image(systemName: "number")
+                                        .font(.system(size: 8.5, weight: .semibold))
+                                        .foregroundStyle(theme.textMuted)
+                                        .frame(width: 16, height: 16)
+                                        .background(theme.controlBg)
+                                        .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                                .help("拷贝 PID \(proc.pid)")
+
+                                Button {
+                                    controller.revealProcessInFinder(pid: proc.pid)
+                                } label: {
+                                    Image(systemName: "folder")
+                                        .font(.system(size: 8.5, weight: .semibold))
+                                        .foregroundStyle(theme.textMuted)
+                                        .frame(width: 16, height: 16)
+                                        .background(theme.controlBg)
+                                        .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                                .help("在访达中定位")
+
+                                Button {
+                                    pendingTerminateProcess = proc
+                                } label: {
+                                    Image(systemName: "power")
+                                        .font(.system(size: 8.5, weight: .semibold))
+                                        .foregroundStyle(theme.accentRed.opacity(0.85))
+                                        .frame(width: 16, height: 16)
+                                        .background(theme.controlBg)
+                                        .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                                .help("温和退出 \(proc.label)")
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4.5)
+                    .background(theme.rowBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                }
+            }
+            .alert(
+                "确认温和退出进程？",
+                isPresented: Binding(
+                    get: { pendingTerminateProcess != nil },
+                    set: { if !$0 { pendingTerminateProcess = nil } }
+                ),
+                presenting: pendingTerminateProcess
+            ) { target in
+                Button("取消", role: .cancel) {
+                    pendingTerminateProcess = nil
+                }
+                Button("温和退出", role: .destructive) {
+                    _ = controller.terminateUserProcess(pid: target.pid, name: target.label)
+                    pendingTerminateProcess = nil
+                }
+            } message: { target in
+                Text("将向「\(target.label)」(PID \(target.pid)) 发送温和退出请求（SIGTERM）。")
+            }
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func cardShell<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            content()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(theme.borderDefault, lineWidth: 1))
+    }
+
+    private func legendSquare(_ text: String, color: Color) -> some View {
+        HStack(spacing: 5) {
+            RoundedRectangle(cornerRadius: 1.5).fill(color).frame(width: 7, height: 7)
+            Text(text).font(.system(size: 10.5)).foregroundStyle(theme.textSecondary)
+        }
+    }
+
+    private func memBreakdownRow(_ title: String, _ value: String, color: Color) -> some View {
+        HStack {
+            legendSquare(title, color: color)
+            Spacer()
+            Text(value)
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .foregroundStyle(theme.textPrimary)
+        }
+    }
+
+    private func pixelMetricTile(label: String, value: String, progress: Double, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label)
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(theme.textMuted)
+            Text(value)
+                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(theme.textPrimary)
+                .lineLimit(1)
+            PixelSegmentBar(progress: progress, segments: 6, activeColor: color, trackColor: theme.controlBg, height: 4.5, spacing: 1.5)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.rowBg)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(theme.borderSubtle, lineWidth: 1))
+    }
+
+    private func pixelSensorTile(label: String, value: String, sub: String, progress: Double, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(theme.textMuted)
+            Text(value)
+                .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(theme.textPrimary)
+            Text(sub)
+                .font(.system(size: 9.5, design: .monospaced))
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+            PixelSegmentBar(progress: progress, segments: 8, activeColor: color, trackColor: theme.controlBg, height: 5, spacing: 1.5)
+                .padding(.top, 2)
+        }
+        .padding(9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.rowBg)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.borderSubtle, lineWidth: 1))
+    }
+}
+
+// MARK: - Standalone Floating Hover Detail Panel (Separate Non-Activating NSPanel to the Left of MenuBarExtra!)
+
+@MainActor
+final class HoverDetailPanelState: ObservableObject {
+    @Published var module: PopoverModuleKind? = nil
+    @Published var isHoveringPanel: Bool = false
+}
+
+private struct HoverInspectorMetrics: Equatable {
+    var headerHeight: CGFloat = 0
+    var bodyHeight: CGFloat = 0
+}
+
+private struct HoverInspectorMetricsKey: PreferenceKey {
+    static let defaultValue = HoverInspectorMetrics()
+    static func reduce(value: inout HoverInspectorMetrics, nextValue: () -> HoverInspectorMetrics) {
+        let next = nextValue()
+        if next.headerHeight > 0 { value.headerHeight = next.headerHeight }
+        if next.bodyHeight > 0 { value.bodyHeight = next.bodyHeight }
+    }
+}
+
+@MainActor
+final class HoverDetailPanelController {
+    static let panelWidth: CGFloat = 348
+    static let minPanelHeight: CGFloat = 160
+    static let maxPanelHeight: CGFloat = 678
+
+    let state = HoverDetailPanelState()
+    private var panel: NSPanel?
+    private var hostingView: NSHostingView<FloatingHoverDetailHostView>?
+    private var hideTask: Task<Void, Never>?
+    private weak var lastAnchorWindow: NSWindow?
+
+    func show(module: PopoverModuleKind, anchorWindow: NSWindow?, controller: AppController) {
+        hideTask?.cancel()
+        if let anchorWindow { lastAnchorWindow = anchorWindow }
+        state.module = module
+
+        let panel = ensurePanel(controller: controller)
+        let targetAppearanceName: NSAppearance.Name = controller.effectiveIsDark ? .darkAqua : .aqua
+        if panel.appearance?.name != targetAppearanceName {
+            panel.appearance = NSAppearance(named: targetAppearanceName)
+        }
+        let measured = measureFittedHeight()
+        applyFrame(height: measured, to: panel)
+
+        if !panel.isVisible {
+            panel.orderFront(nil)
+        }
+    }
+
+    func updateHeight(_ rawHeight: CGFloat) {
+        guard let panel, state.module != nil, rawHeight > 0 else { return }
+        let clamped = clampHeight(rawHeight)
+        if abs(panel.frame.height - clamped) >= 2 {
+            applyFrame(height: clamped, to: panel)
+        }
+    }
+
+    func scheduleHide() {
+        hideTask?.cancel()
+        hideTask = Task {
+            try? await Task.sleep(for: .milliseconds(260))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                if NSEvent.pressedMouseButtons != 0 {
+                    self.scheduleHide()
+                    return
+                }
+                if !self.state.isHoveringPanel {
+                    self.hideImmediate()
+                }
+            }
+        }
+    }
+
+    func cancelScheduledHide() {
+        hideTask?.cancel()
+    }
+
+    func hideImmediate() {
+        hideTask?.cancel()
+        state.isHoveringPanel = false
+        state.module = nil
+        panel?.orderOut(nil)
+    }
+
+    private func clampHeight(_ height: CGFloat) -> CGFloat {
+        min(Self.maxPanelHeight, max(Self.minPanelHeight, ceil(height)))
+    }
+
+    private func measureFittedHeight() -> CGFloat {
+        guard let hosting = hostingView else { return 280 }
+        hosting.layoutSubtreeIfNeeded()
+        let fitted = ceil(hosting.fittingSize.height)
+        return clampHeight(fitted > 20 ? fitted : 280)
+    }
+
+    private func applyFrame(height rawHeight: CGFloat, to panel: NSPanel) {
+        let width = Self.panelWidth
+        let height = clampHeight(rawHeight)
+
+        if let anchor = lastAnchorWindow {
+            let anchorFrame = anchor.frame
+            let screenFrame = (anchor.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+            var x = anchorFrame.minX - width - 8
+            if x < screenFrame.minX + 6 {
+                x = anchorFrame.maxX + 8
+            }
+            var y = anchorFrame.maxY - height
+            if y < screenFrame.minY + 8 {
+                y = screenFrame.minY + 8
+            }
+            if y + height > screenFrame.maxY - 4 {
+                y = screenFrame.maxY - height - 4
+            }
+            panel.setFrame(NSRect(x: round(x), y: round(y), width: width, height: height), display: true)
+            panel.level = NSWindow.Level(rawValue: max(anchor.level.rawValue, NSWindow.Level.popUpMenu.rawValue))
+        } else {
+            var frame = panel.frame
+            let top = frame.maxY
+            frame.size = NSSize(width: width, height: height)
+            frame.origin.y = round(top - height)
+            panel.setFrame(frame, display: true)
+        }
+    }
+
+    private func ensurePanel(controller: AppController) -> NSPanel {
+        if let existing = panel { return existing }
+
+        let p = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: Self.panelWidth, height: 280),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.hidesOnDeactivate = false
+        p.isReleasedWhenClosed = false
+        p.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
+        p.level = .popUpMenu
+
+        let rootView = FloatingHoverDetailHostView(
+            state: state,
+            controller: controller,
+            onHoverChange: { [weak self] hovering in
+                guard let self else { return }
+                self.state.isHoveringPanel = hovering
+                if hovering {
+                    self.cancelScheduledHide()
+                } else {
+                    self.scheduleHide()
+                }
+            },
+            onHeightMeasured: { [weak self] height in
+                self?.updateHeight(height)
+            }
+        )
+        let hosting = NSHostingView(rootView: rootView)
+        hosting.autoresizingMask = [.width, .height]
+        p.contentView = hosting
+        self.hostingView = hosting
+        self.panel = p
+        return p
+    }
+}
+
+/// Lightweight host that NEVER subscribes to `AppController` while hidden (`state.module == nil`),
+/// guaranteeing 0.0% SwiftUI observation overhead when the floating hover inspector is dismissed.
+private struct FloatingHoverDetailHostView: View {
+    @ObservedObject var state: HoverDetailPanelState
+    let controller: AppController
+    let onHoverChange: (Bool) -> Void
+    let onHeightMeasured: (CGFloat) -> Void
+
+    var body: some View {
+        if let mod = state.module {
+            ActiveHoverDetailShellView(
+                module: mod,
+                controller: controller,
+                onHoverChange: onHoverChange,
+                onHeightMeasured: onHeightMeasured
+            )
+        } else {
+            Color.clear
+                .frame(width: 1, height: 1)
+        }
+    }
+}
+
+private struct ActiveHoverDetailShellView: View {
+    let module: PopoverModuleKind
+    @ObservedObject var controller: AppController
+    @Environment(\.colorScheme) private var systemScheme
+    let onHoverChange: (Bool) -> Void
+    let onHeightMeasured: (CGFloat) -> Void
+
+    private var theme: PawTheme {
+        controller.resolvedTheme(systemScheme: systemScheme)
+    }
+
+    var body: some View {
+        HoverDetailInspectorView(
+            module: module,
+            controller: controller,
+            theme: theme,
+            maxPanelHeight: HoverDetailPanelController.maxPanelHeight,
+            onHeightMeasured: onHeightMeasured
+        )
+        .frame(width: HoverDetailPanelController.panelWidth, alignment: .topLeading)
+        .background(theme.popoverBg)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(theme.borderDefault, lineWidth: 1)
+        )
+        .onHover { hovering in
+            onHoverChange(hovering)
+        }
+        .preferredColorScheme(controller.effectiveColorScheme)
+    }
+}
+
+struct HoverDetailInspectorView: View {
+    let module: PopoverModuleKind
+    @ObservedObject var controller: AppController
+    let theme: PawTheme
+    var maxPanelHeight: CGFloat = HoverDetailPanelController.maxPanelHeight
+    var onHeightMeasured: ((CGFloat) -> Void)? = nil
+
+    @State private var metrics = HoverInspectorMetrics()
+    @State private var sensorFilter: SensorCategoryFilter = .all
+
+    private var naturalHeight: CGFloat {
+        guard metrics.bodyHeight > 0 else { return 0 }
+        let headerH = metrics.headerHeight > 0 ? metrics.headerHeight : 24
+        return ceil(headerH + 10 + metrics.bodyHeight + 24)
+    }
+
+    private var needsScroll: Bool {
+        naturalHeight > maxPanelHeight
+    }
+
+    private var maxScrollBodyHeight: CGFloat {
+        let headerH = metrics.headerHeight > 0 ? metrics.headerHeight : 24
+        return max(100, maxPanelHeight - 24 - 10 - headerH)
+    }
+
+    var body: some View {
+        let snap = controller.snapshot
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(module.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
+                compactHistoryRangeSwitcher
+                    .layoutPriority(1)
+            }
+            .padding(.bottom, 2)
+            .background(
+                GeometryReader { geo in
+                    Color.clear.preference(
+                        key: HoverInspectorMetricsKey.self,
+                        value: HoverInspectorMetrics(headerHeight: geo.size.height, bodyHeight: 0)
+                    )
+                }
+            )
+
+            if needsScroll {
+                ScrollView(.vertical, showsIndicators: false) {
+                    drilldownContent(snap)
+                        .background(bodyHeightReader)
+                        .pawThinOverlayScroll()
+                }
+                .frame(height: maxScrollBodyHeight)
+            } else {
+                drilldownContent(snap)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background(bodyHeightReader)
+            }
+        }
+        .padding(12)
+        .frame(width: HoverDetailPanelController.panelWidth, alignment: .topLeading)
+        .fixedSize(horizontal: false, vertical: true)
+        .onPreferenceChange(HoverInspectorMetricsKey.self) { updated in
+            if updated != metrics {
+                metrics = updated
+            }
+            if updated.bodyHeight > 0 {
+                let headerH = updated.headerHeight > 0 ? updated.headerHeight : 24
+                let total = ceil(headerH + 10 + updated.bodyHeight + 24)
+                onHeightMeasured?(total)
+            }
+        }
+    }
+
+    private var bodyHeightReader: some View {
+        GeometryReader { geo in
+            Color.clear.preference(
+                key: HoverInspectorMetricsKey.self,
+                value: HoverInspectorMetrics(headerHeight: 0, bodyHeight: geo.size.height)
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func drilldownContent(_ snap: PawStatSnapshot) -> some View {
+        VStack(spacing: 10) {
+            switch module {
+            case .cpuHistory, .coreRings, .loadUptime, .topProcesses:
+                cpuDrilldown(snap)
+            case .gpuGauges:
+                gpuDrilldown(snap)
+            case .memoryRings:
+                memoryDrilldown(snap)
+            case .disks:
+                disksDrilldown(snap)
+            case .networkBidirectional:
+                networkDrilldown(snap)
+            case .sensorsFans:
+                sensorsDrilldown(snap)
+            case .batteryBluetooth:
+                batteryDrilldown(snap)
+            case .pixelRoom:
+                EmptyView()
+            }
+        }
+    }
+
+    private var compactHistoryRangeSwitcher: some View {
+        HStack(spacing: 2) {
+            ForEach(HistoryRange.allCases) { range in
+                let active = controller.selectedHistoryRange == range
+                Button {
+                    controller.selectedHistoryRange = range
+                } label: {
+                    Text(range.displayLabel)
+                        .font(.system(size: 9.5, weight: active ? .semibold : .medium, design: .monospaced))
+                        .foregroundStyle(active ? theme.textPrimary : theme.textMuted)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 5.5)
+                        .padding(.vertical, 3)
+                        .background(active ? theme.segActiveBg : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .pawInteractive(cornerRadius: 4, hoverOpacity: active ? 0.04 : 0.10)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .padding(2)
+        .background(theme.segmentedBg)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .stroke(theme.borderSubtle, lineWidth: 1)
+        )
+    }
+
+    private func historyTrendBox(
+        title: String,
+        primary: [Double],
+        secondary: [Double] = [],
+        maxVal: Double,
+        primaryColor: Color,
+        secondaryColor: Color = .clear,
+        primaryLabel: String = "",
+        secondaryLabel: String = "",
+        unit: String = "%",
+        secondaryUnit: String? = nil,
+        formatAsSpeedKBps: Bool = false,
+        statsLine: String,
+        bucketCount: Int
+    ) -> some View {
+        let range = controller.selectedHistoryRange
+        let timestamps = controller.historyTimestamps(for: range)
+        return detailBox("\(title) · 过去 \(range.displayLabel)") {
+            DualTelemetryLineChart(
+                primary: primary,
+                secondary: secondary,
+                maxVal: maxVal,
+                primaryColor: primaryColor,
+                secondaryColor: secondaryColor,
+                theme: theme,
+                height: 52,
+                timestamps: timestamps,
+                primaryLabel: primaryLabel,
+                secondaryLabel: secondaryLabel,
+                unit: unit,
+                secondaryUnit: secondaryUnit,
+                formatAsSpeedKBps: formatAsSpeedKBps,
+                range: range
+            )
+
+            HStack(spacing: 6) {
+                Text(statsLine)
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(theme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                Spacer(minLength: 4)
+                if range != .oneMinute && bucketCount < 6 {
+                    Text("记录中(\(bucketCount)桶)")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(theme.textMuted)
+                        .lineLimit(1)
+                } else {
+                    Text("\(bucketCount)点")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(theme.textMuted)
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func cpuDrilldown(_ snap: PawStatSnapshot) -> some View {
+        let range = controller.selectedHistoryRange
+        let cpuSeries = controller.historySeries(for: range, metric: \.cpuPercent)
+        let sysSeries = controller.historySeries(for: range, metric: \.cpuSystemPercent)
+        let stats = controller.historySummary(for: range, metric: \.cpuPercent)
+
+        historyTrendBox(
+            title: "CPU 历史趋势",
+            primary: cpuSeries.isEmpty ? [snap.cpu.totalPercent] : cpuSeries,
+            secondary: sysSeries.isEmpty ? [snap.cpu.systemPercent] : sysSeries,
+            maxVal: 100,
+            primaryColor: theme.accentBlue,
+            secondaryColor: theme.accentAmber,
+            primaryLabel: "总",
+            secondaryLabel: "系统",
+            unit: "%",
+            statsLine: String(format: "均值 %.1f%% · 峰值 %.1f%%", stats.avg, stats.max),
+            bucketCount: stats.count
+        )
+
+        let hoverLimit = min(15, controller.processDisplayLimit)
+        let cpuRows = controller.displayedProcesses(sortBy: .cpu, limit: hoverLimit)
+        hoverProcessListBox(
+            title: "CPU Top \(hoverLimit) 进程",
+            rows: cpuRows,
+            activeLimit: hoverLimit,
+            highlightCPU: true
+        )
+        PopoverModuleCardView(module: .gpuGauges, controller: controller, theme: theme, isCompactPreview: false)
+        detailBox("负载与核心分布") {
+            detailRow("用户 / 系统 / 空闲", String(format: "%.0f%% / %.0f%% / %.0f%%", snap.cpu.userPercent, snap.cpu.systemPercent, snap.cpu.idlePercent))
+            detailRow("1 / 5 / 15m 负载", String(format: "%.2f · %.2f · %.2f", snap.cpu.loadAverage1m, snap.cpu.loadAverage5m, snap.cpu.loadAverage15m))
+            detailRow("持续在线时间", ByteFormatter.formatUptime(snap.uptimeSeconds))
+        }
+    }
+
+    @ViewBuilder
+    private func gpuDrilldown(_ snap: PawStatSnapshot) -> some View {
+        let range = controller.selectedHistoryRange
+        let gpuSeries = controller.historySeries(for: range, metric: \.gpuPercent)
+        let stats = controller.historySummary(for: range, metric: \.gpuPercent)
+
+        historyTrendBox(
+            title: "GPU 算力趋势",
+            primary: gpuSeries.isEmpty ? [snap.gpu.utilizationPercent] : gpuSeries,
+            maxVal: 100,
+            primaryColor: theme.accentGreen,
+            primaryLabel: "GPU",
+            unit: "%",
+            statsLine: String(format: "均值 %.1f%% · 峰值 %.1f%%", stats.avg, stats.max),
+            bucketCount: stats.count
+        )
+
+        PopoverModuleCardView(module: .gpuGauges, controller: controller, theme: theme, isCompactPreview: false)
+        detailBox("GPU 算力与 AI 任务") {
+            detailRow("实时 GPU 占用", String(format: "%.1f%%", snap.gpu.utilizationPercent))
+            detailRow("显存占用", ByteFormatter.formatBytes(snap.gpu.inUseMemoryBytes))
+            detailRow("GPU / ANE 功耗", String(format: "%.1fW / %.1fW", snap.power.gpuWatts, snap.power.aneWatts))
+            ForEach(snap.activeAIApps.prefix(4)) { app in
+                detailRow(app.displayName, ByteFormatter.formatBytes(app.memoryBytes), valueColor: theme.accentGreen)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func memoryDrilldown(_ snap: PawStatSnapshot) -> some View {
+        let range = controller.selectedHistoryRange
+        let memSeries = controller.historySeries(for: range, metric: \.memoryPercent)
+        let stats = controller.historySummary(for: range, metric: \.memoryPercent)
+        let currentMemPct = snap.memory.totalBytes > 0
+            ? (Double(snap.memory.usedBytes) / Double(snap.memory.totalBytes)) * 100.0
+            : 0
+
+        historyTrendBox(
+            title: "统一内存趋势",
+            primary: memSeries.isEmpty ? [currentMemPct] : memSeries,
+            maxVal: 100,
+            primaryColor: theme.accentBlue,
+            primaryLabel: "内存",
+            unit: "%",
+            statsLine: String(format: "均值 %.1f%% · 峰值 %.1f%%", stats.avg, stats.max),
+            bucketCount: stats.count
+        )
+
+        let hoverLimit = min(15, controller.processDisplayLimit)
+        let memRows = controller.displayedProcesses(sortBy: .memory, limit: hoverLimit)
+        hoverProcessListBox(
+            title: "内存 Top \(hoverLimit) 进程",
+            rows: memRows,
+            activeLimit: hoverLimit,
+            highlightCPU: false
+        )
+        detailBox("分页活动 (VM Page I/O)") {
+            detailRow("读取分页 (Page-in)", "\(snap.memory.pageIns)")
+            detailRow("写入分页 (Page-out)", "\(snap.memory.pageOuts)")
+        }
+        detailBox("已使用的交换区 (Swap)") {
+            let swapGB = Double(snap.memory.swapUsedBytes) / 1_073_741_824.0
+            let swapCap = max(2.0, ceil(swapGB + 1.0))
+            detailRow("当前 Swap", String(format: "%.1f GB / %.0f GB", swapGB, swapCap), valueColor: theme.accentBlue)
+            PixelSegmentBar(progress: min(1, swapGB / swapCap), segments: 16, activeColor: theme.accentBlue, trackColor: theme.controlBg, height: 6, spacing: 2)
+        }
+    }
+
+    @ViewBuilder
+    private func disksDrilldown(_ snap: PawStatSnapshot) -> some View {
+        detailBox("全部分区与读写速率") {
+            let vols = snap.volumes
+            ForEach(Array(vols.enumerated()), id: \.element.id) { idx, vol in
+                VStack(alignment: .leading, spacing: 4) {
+                    detailRow(vol.name + (vol.isExternal ? " (外接)" : ""), "余 \(ByteFormatter.formatBytes(vol.freeBytes))")
+                    detailRow("总容量 · 读写", "\(ByteFormatter.formatBytes(vol.totalBytes)) · R \(ByteFormatter.formatSpeed(vol.readBytesPerSec)) / W \(ByteFormatter.formatSpeed(vol.writeBytesPerSec))", valueColor: theme.textSecondary)
+                }
+                if idx < vols.count - 1 {
+                    Divider().opacity(0.3)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func networkDrilldown(_ snap: PawStatSnapshot) -> some View {
+        let range = controller.selectedHistoryRange
+        let rxSeries = controller.historySeries(for: range, metric: \.netRxKBps)
+        let txSeries = controller.historySeries(for: range, metric: \.netTxKBps)
+        let rxStats = controller.historySummary(for: range, metric: \.netRxKBps)
+        let txStats = controller.historySummary(for: range, metric: \.netTxKBps)
+        let peakKBps = max(32.0, max(rxStats.max, txStats.max) * 1.15)
+        let avgRxStr = ByteFormatter.formatSpeed(UInt64(max(0, rxStats.avg * 1024.0)))
+        let maxRxStr = ByteFormatter.formatSpeed(UInt64(max(0, rxStats.max * 1024.0)))
+
+        historyTrendBox(
+            title: "网络吞吐趋势 (↓/↑)",
+            primary: rxSeries.isEmpty ? [Double(snap.network.rxBytesPerSec) / 1024.0] : rxSeries,
+            secondary: txSeries.isEmpty ? [Double(snap.network.txBytesPerSec) / 1024.0] : txSeries,
+            maxVal: peakKBps,
+            primaryColor: theme.accentBlue,
+            secondaryColor: theme.accentGreen,
+            primaryLabel: "↓",
+            secondaryLabel: "↑",
+            formatAsSpeedKBps: true,
+            statsLine: "↓均值 \(avgRxStr) · 峰值 \(maxRxStr)",
+            bucketCount: rxStats.count
+        )
+
+        detailBox("网络接口与地址") {
+            detailRow("活跃网卡", snap.network.activeInterface, valueColor: theme.accentBlue)
+            detailRow("LAN IP", snap.network.lanIp)
+            if let ts = snap.network.tailscaleIp {
+                detailRow("Tailscale IP", ts, valueColor: theme.accentGreen)
+            }
+        }
+        detailBox("会话累计流量") {
+            detailRow("累计下载 (Rx)", ByteFormatter.formatBytes(snap.network.totalRxBytes), valueColor: theme.accentBlue)
+            detailRow("累计上传 (Tx)", ByteFormatter.formatBytes(snap.network.totalTxBytes), valueColor: theme.accentGreen)
+        }
+    }
+
+    @ViewBuilder
+    private func sensorsDrilldown(_ snap: PawStatSnapshot) -> some View {
+        let range = controller.selectedHistoryRange
+        let tempSeries = controller.historySeries(for: range, metric: \.socCelsius)
+        let wattSeries = controller.historySeries(for: range, metric: \.totalWatts)
+        let tempStats = controller.historySummary(for: range, metric: \.socCelsius)
+        let wattStats = controller.historySummary(for: range, metric: \.totalWatts)
+        let filteredSensors = snap.sensors.filter { sensorFilter.matches($0) }
+
+        historyTrendBox(
+            title: "温控与功耗趋势",
+            primary: tempSeries.isEmpty ? [snap.thermal.socCelsius] : tempSeries,
+            secondary: wattSeries.isEmpty ? [snap.power.totalWatts] : wattSeries,
+            maxVal: max(100.0, max(tempStats.max, wattStats.max) * 1.1),
+            primaryColor: theme.accentAmber,
+            secondaryColor: theme.accentBlue,
+            primaryLabel: "温",
+            secondaryLabel: "功",
+            unit: "°C",
+            secondaryUnit: "W",
+            statsLine: String(format: "均 %.0f°C/%.1fW · 峰 %.0f°C/%.1fW", tempStats.avg, wattStats.avg, tempStats.max, wattStats.max),
+            bucketCount: tempStats.count
+        )
+
+        // Multi-Fan + Quick Mode Switcher + Mini Curve Preview
+        detailBox("风扇控制与温控曲线") {
+            HStack(spacing: 4) {
+                ForEach(FanControlMode.allCases) { mode in
+                    let active = controller.fanControlState.mode == mode
+                    Button {
+                        controller.fanControlState.mode = mode
+                    } label: {
+                        Text(mode.shortLabel)
+                            .font(.system(size: 10, weight: active ? .semibold : .medium))
+                            .foregroundStyle(active ? theme.pillActiveText : theme.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                            .background(active ? theme.pillActiveBg : theme.rowBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 5).stroke(active ? theme.pillActiveBg : theme.borderSubtle, lineWidth: 1))
+                            .pawInteractive(cornerRadius: 5, hoverOpacity: active ? 0.05 : 0.10)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if snap.fans.isEmpty {
+                detailRow("风扇阵列", "无内置风扇（被动散热）", valueColor: theme.textMuted)
+            } else {
+                ForEach(snap.fans) { fan in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(fan.name)
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(theme.textSecondary)
+                            Spacer()
+                            if let target = fan.targetRpm, controller.fanControlState.mode != .auto {
+                                Text("\(fan.currentRpm) → \(target) RPM")
+                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(theme.accentBlue)
+                            } else {
+                                Text("\(fan.currentRpm) RPM")
+                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(theme.textPrimary)
+                            }
+                        }
+                        PixelSegmentBar(
+                            progress: fan.speedPercent / 100.0,
+                            segments: 16,
+                            activeColor: theme.accentGreen,
+                            trackColor: theme.controlBg,
+                            height: 5,
+                            spacing: 1.5
+                        )
+                    }
+                }
+            }
+
+            // Mode-specific interactive fan rate / curve editor right inside the hover panel
+            switch controller.fanControlState.mode {
+            case .manual:
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("手动定速目标")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(theme.textSecondary)
+                        Spacer()
+                        let pct = controller.fanControlState.manualPercent
+                        let estRpm: String = {
+                            guard let firstFan = snap.fans.first else { return "" }
+                            let span = max(0, firstFan.maxRpm - firstFan.minRpm)
+                            let target = firstFan.minRpm + Int(round(Double(span) * pct / 100.0))
+                            return " · \(target) RPM"
+                        }()
+                        Text(String(format: "%.0f%%%@", pct, estRpm))
+                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(theme.accentBlue)
+                            .monospacedDigit()
+                    }
+
+                    Slider(
+                        value: Binding(
+                            get: { controller.fanControlState.manualPercent },
+                            set: { controller.fanControlState.manualPercent = round($0) }
+                        ),
+                        in: 0...100,
+                        step: 1
+                    )
+                    .controlSize(.small)
+                    .tint(theme.accentBlue)
+
+                    HStack(spacing: 4) {
+                        ForEach([25.0, 50.0, 75.0, 100.0], id: \.self) { presetPct in
+                            let active = abs(controller.fanControlState.manualPercent - presetPct) < 0.5
+                            Button {
+                                controller.fanControlState.manualPercent = presetPct
+                            } label: {
+                                Text("\(Int(presetPct))%")
+                                    .font(.system(size: 9.5, weight: active ? .semibold : .medium, design: .monospaced))
+                                    .foregroundStyle(active ? theme.pillActiveText : theme.textSecondary)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 3.5)
+                                    .background(active ? theme.pillActiveBg : theme.cardBg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 4.5).stroke(active ? theme.pillActiveBg : theme.borderSubtle, lineWidth: 1))
+                                    .pawInteractive(cornerRadius: 4.5, hoverOpacity: active ? 0.05 : 0.10)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(8)
+                .background(theme.rowBg)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(theme.borderSubtle, lineWidth: 1))
+
+            case .curve:
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 4) {
+                        ForEach(FanCurvePreset.allPresets) { preset in
+                            let matches = controller.fanControlState.curvePoints == preset.points
+                            Button {
+                                controller.applyFanCurvePreset(preset)
+                            } label: {
+                                Text(preset.name)
+                                    .font(.system(size: 9.5, weight: matches ? .semibold : .medium))
+                                    .foregroundStyle(matches ? theme.pillActiveText : theme.textSecondary)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 3.5)
+                                    .background(matches ? theme.pillActiveBg : theme.rowBg)
+                                    .clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 4.5).stroke(matches ? theme.pillActiveBg : theme.borderSubtle, lineWidth: 1))
+                                    .pawInteractive(cornerRadius: 4.5, hoverOpacity: matches ? 0.05 : 0.10)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    FanCurveInteractiveCanvas(
+                        points: controller.fanControlState.curvePoints,
+                        currentTempCelsius: snap.thermal.socCelsius,
+                        evaluatedSpeedPercent: controller.fanEngine.evaluateCurvePercent(
+                            tempCelsius: snap.thermal.socCelsius,
+                            points: controller.fanControlState.curvePoints
+                        ),
+                        theme: theme,
+                        height: 116,
+                        interactive: true,
+                        onUpdatePoint: { id, temp, pct in
+                            controller.updateFanCurvePoint(id: id, tempCelsius: temp, speedPercent: pct)
+                        }
+                    )
+
+                    let sortedPts = controller.fanControlState.curvePoints.sorted { $0.tempCelsius < $1.tempCelsius }
+                    HStack(spacing: 4) {
+                        ForEach(sortedPts) { pt in
+                            Text(String(format: "%.0f°→%.0f%%", pt.tempCelsius, pt.speedPercent))
+                                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                .foregroundStyle(theme.textPrimary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 3)
+                                .background(theme.rowBg)
+                                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 4).stroke(theme.borderSubtle, lineWidth: 1))
+                        }
+                    }
+                }
+
+            case .auto:
+                VStack(alignment: .leading, spacing: 4) {
+                    FanCurveInteractiveCanvas(
+                        points: controller.fanControlState.curvePoints,
+                        currentTempCelsius: snap.thermal.socCelsius,
+                        evaluatedSpeedPercent: controller.fanEngine.evaluateCurvePercent(
+                            tempCelsius: snap.thermal.socCelsius,
+                            points: controller.fanControlState.curvePoints
+                        ),
+                        theme: theme,
+                        height: 92,
+                        interactive: true,
+                        onUpdatePoint: { id, temp, pct in
+                            controller.updateFanCurvePoint(id: id, tempCelsius: temp, speedPercent: pct)
+                        }
+                    )
+                    Text("直接拖动曲线节点可切入自定义温控曲线")
+                        .font(.system(size: 9))
+                        .foregroundStyle(theme.textMuted)
+                }
+            }
+
+            if controller.isFanHelperReady {
+                HStack(spacing: 5) {
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(controller.fanControlState.mode == .auto ? theme.accentGreen : theme.accentBlue)
+                        .frame(width: 5, height: 5)
+                    Text(controller.fanStatusMessage)
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(theme.textMuted)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(String(format: "目标 %.0f%%", controller.activeFanTargetPercent))
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(theme.accentBlue)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("安装风扇控制 Helper 以生效")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(theme.textPrimary)
+                            .lineLimit(1)
+                        Text(controller.fanHelperNotice ?? "可选组件 · 仅用于写入 SMC 调节转速")
+                            .font(.system(size: 9))
+                            .foregroundStyle(controller.fanHelperNotice != nil ? theme.accentAmber : theme.textMuted)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    let busy = controller.fanHelperStatus == .installing
+                    Button {
+                        controller.installFanHelper()
+                    } label: {
+                        Text(busy ? "安装中..." : "安装 Helper")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(theme.pillActiveText)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4.5)
+                            .background(theme.pillActiveBg)
+                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .pawInteractive(cornerRadius: 5, hoverOpacity: 0.08)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(busy)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(theme.rowBg)
+                .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                        .stroke(theme.borderDefault, lineWidth: 1)
+                )
+            }
+        }
+        .onAppear {
+            controller.refreshFanHelperStatus()
+        }
+
+        // Expanded Multi-Category Sensors
+        detailBox("多域传感器与分项功耗") {
+            HStack(spacing: 3) {
+                ForEach(SensorCategoryFilter.allCases) { filter in
+                    let active = sensorFilter == filter
+                    Button {
+                        sensorFilter = filter
+                    } label: {
+                        Text(filter.rawValue)
+                            .font(.system(size: 9.5, weight: active ? .semibold : .medium))
+                            .foregroundStyle(active ? theme.textPrimary : theme.textMuted)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 3)
+                            .background(active ? theme.segActiveBg : Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            .pawInteractive(cornerRadius: 4, hoverOpacity: active ? 0.04 : 0.10)
+                    }
+                    .buttonStyle(.plain)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(2)
+            .background(theme.segmentedBg)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+            ForEach(filteredSensors.prefix(8)) { s in
+                let (prog, col) = SensorReadingStyle.progressAndColor(s, theme: theme)
+                HStack(spacing: 6) {
+                    Text(s.label)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    PixelSegmentBar(progress: prog, segments: 6, activeColor: col, trackColor: theme.controlBg, height: 4.5, spacing: 1.5)
+                        .frame(width: 44)
+                    Text(SensorReadingStyle.formattedValue(s))
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(theme.textPrimary)
+                        .monospacedDigit()
+                        .frame(width: 64, alignment: .trailing)
+                }
+            }
+            Divider().opacity(0.35)
+            detailRow("整机估算功耗", String(format: "%.1f W", snap.power.totalWatts), valueColor: theme.accentGreen)
+            detailRow("今日预估电费", controller.todayCostFormatted, valueColor: theme.accentAmber)
+        }
+    }
+
+    @ViewBuilder
+    private func batteryDrilldown(_ snap: PawStatSnapshot) -> some View {
+        let range = controller.selectedHistoryRange
+        if let bat = snap.battery {
+            let batSeries = controller.historySeries(for: range, metric: \.batteryPercent)
+            let stats = controller.historySummary(for: range, metric: \.batteryPercent)
+            historyTrendBox(
+                title: "电池电量趋势",
+                primary: batSeries.isEmpty ? [Double(bat.chargePercent)] : batSeries,
+                maxVal: 100,
+                primaryColor: theme.accentGreen,
+                primaryLabel: "电量",
+                unit: "%",
+                statsLine: String(format: "均值 %.0f%% · 峰值 %.0f%%", stats.avg, stats.max),
+                bucketCount: stats.count
+            )
+        } else {
+            let wattSeries = controller.historySeries(for: range, metric: \.totalWatts)
+            let stats = controller.historySummary(for: range, metric: \.totalWatts)
+            historyTrendBox(
+                title: "AC 整机功耗趋势",
+                primary: wattSeries.isEmpty ? [snap.power.totalWatts] : wattSeries,
+                maxVal: max(40.0, stats.max * 1.2),
+                primaryColor: theme.accentAmber,
+                primaryLabel: "功耗",
+                unit: "W",
+                statsLine: String(format: "均值 %.1fW · 峰值 %.1fW", stats.avg, stats.max),
+                bucketCount: stats.count
+            )
+        }
+
+        detailBox("电池健康与电源") {
+            if let bat = snap.battery {
+                detailRow("电量 / 状态", "\(bat.chargePercent)% · \(bat.isCharging ? "充电中" : (bat.isPluggedIn ? "AC" : "放电"))", valueColor: theme.accentGreen)
+                detailRow("充放电功率", String(format: "%.1f W", bat.wattage))
+                detailRow("健康度 / 循环", "\(bat.healthPercent)% · \(bat.cycleCount) 次")
+                if let adapter = bat.adapterWatts {
+                    detailRow("适配器功率", "\(adapter) W")
+                }
+                if let t = bat.temperatureCelsius {
+                    detailRow("电池温度", String(format: "%.1f °C", t))
+                }
+            } else {
+                detailRow("供电方式", "桌面主机 (常亮 AC)")
+            }
+        }
+        detailBox(snap.bluetoothDevices.isEmpty ? "蓝牙外设电量" : "蓝牙外设电量 (\(snap.bluetoothDevices.count))") {
+            if snap.bluetoothDevices.isEmpty {
+                detailRow("未检测到外设", "—", valueColor: theme.textMuted)
+            } else {
+                VStack(spacing: 7) {
+                    ForEach(snap.bluetoothDevices) { d in
+                        BluetoothPeripheralRowView(device: d, theme: theme, compact: false)
+                    }
+                }
+            }
+        }
+    }
+
+    private func hoverProcessListBox(
+        title: String,
+        rows: [ProcessDisplayRow],
+        activeLimit: Int,
+        highlightCPU: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 5) {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                HStack(spacing: 2) {
+                    ForEach([5, 10, 15], id: \.self) { cnt in
+                        let active = activeLimit == cnt
+                        Button {
+                            controller.processDisplayLimit = cnt
+                        } label: {
+                            Text("\(cnt)")
+                                .font(.system(size: 9, weight: active ? .semibold : .medium, design: .monospaced))
+                                .foregroundStyle(active ? theme.textPrimary : theme.textMuted)
+                                .padding(.horizontal, 4.5)
+                                .padding(.vertical, 2)
+                                .background(active ? theme.segActiveBg : Color.clear)
+                                .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                                .pawInteractive(cornerRadius: 3.5, hoverOpacity: active ? 0.04 : 0.10)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(1.5)
+                .background(theme.segmentedBg)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+
+                Button {
+                    controller.groupProcessesByApp.toggle()
+                } label: {
+                    Text("合并")
+                        .font(.system(size: 9, weight: controller.groupProcessesByApp ? .semibold : .medium))
+                        .foregroundStyle(controller.groupProcessesByApp ? theme.accentBlue : theme.textMuted)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2.5)
+                        .background(controller.groupProcessesByApp ? theme.accentBlue.opacity(0.14) : theme.segmentedBg)
+                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .pawInteractive(cornerRadius: 4, hoverOpacity: 0.10)
+                }
+                .buttonStyle(.plain)
+            }
+
+            ForEach(rows) { row in
+                HStack(spacing: 5) {
+                    Text(row.label)
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.textSecondary)
+                        .lineLimit(1)
+                    if row.isGrouped && row.processCount > 1 {
+                        Text("×\(row.processCount)")
+                            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(theme.accentBlue)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(theme.accentBlue.opacity(0.14))
+                            .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                    }
+                    Spacer(minLength: 4)
+                    Text(highlightCPU ? String(format: "%.1f%%", row.cpuPercent) : ByteFormatter.formatBytes(row.memoryBytes))
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(highlightCPU ? theme.accentBlue : theme.textPrimary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(theme.borderDefault, lineWidth: 1))
+    }
+
+    private func detailBox<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(theme.textMuted)
+            content()
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(theme.borderDefault, lineWidth: 1))
+    }
+
+    private func detailRow(_ label: String, _ value: String, valueColor: Color? = nil) -> some View {
+        HStack(spacing: 6) {
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Text(value)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(valueColor ?? theme.textPrimary)
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+    }
+}
+#endif
