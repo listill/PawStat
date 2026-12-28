@@ -246,63 +246,8 @@ private struct MainControlWindowActiveContent: View {
     // MARK: - PAGE 1: FULL-BLEED HERO COZY PIXEL ROOM (Fills entire app window edge-to-edge)
 
     private var heroPixelRoomPage: some View {
-        let snap = controller.snapshot
-        let life = controller.petLife
-        let room = life.room
-        let totalMem = max(1.0, Double(snap.memory.totalBytes))
-        let totalMemGB = Int(round(totalMem / 1_073_741_824.0))
-        let usedMemGB = Double(snap.memory.usedBytes) / 1_073_741_824.0
-        let memRatio = Double(snap.memory.usedBytes) / totalMem
-
-        return ZStack {
-            CyberRoomSpriteView(
-                snapshot: snap,
-                genome: controller.genome,
-                roomState: room,
-                pinnedBadgeIds: controller.petLife.pinnedBadgeIds,
-                nightMode: controller.nightMode,
-                ecoFps: controller.ecoFps,
-                burnInShift: controller.burnInShift,
-                randomActionNonce: controller.randomActionNonce,
-                coffeeActionNonce: controller.coffeeActionNonce,
-                ballActionNonce: controller.ballActionNonce,
-                randomEventActionNonce: controller.randomEventActionNonce,
-                fillContainer: true,
-                forceHeadphones: controller.shouldPetWearHeadphones,
-                forceSleep: controller.isPetBreakSleeping,
-                isVisible: selectedTab == .room,
-                onNarrativeChanged: { narrative in
-                    Task { @MainActor in
-                        controller.currentNarrative = narrative
-                    }
-                },
-                onPropInteracted: { prop in
-                    Task { @MainActor in
-                        controller.handleRoomPropInteraction(prop)
-                        if prop == .badgeWall {
-                            careerSubTab = .badgeWall
-                            selectedTab = .career
-                        }
-                    }
-                },
-                onPetPetted: {
-                    Task { @MainActor in
-                        controller.handlePetPetted()
-                    }
-                },
-                onPetDropped: { zone in
-                    Task { @MainActor in
-                        controller.handlePetDropped(zone)
-                    }
-                },
-                onRandomEventInteracted: { kind in
-                    Task { @MainActor in
-                        controller.handleRandomEventInteraction(kind)
-                    }
-                }
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(hex: 0x0D0E11))
+        ZStack {
+            heroRoomCanvas
 
             if selectedTab == .room, let toast = controller.roomInteractionToast {
                 VStack {
@@ -323,267 +268,9 @@ private struct MainControlWindowActiveContent: View {
 
             if selectedTab == .room && !purePetMode {
                 VStack {
-                    // Top Floating Status Pill + Compact Pet Career & Life Capsule
-                    HStack(spacing: 8) {
-                        HStack(spacing: 8) {
-                            Circle()
-                                .fill(snap.petActivityState == .overheatOrMemAlert ? theme.accentRed : Color(hex: 0x10B981))
-                                .frame(width: 6, height: 6)
-                            Text("\(snap.hostName) · \(controller.refreshIntervalSeconds)s")
-                            Text("/").foregroundStyle(Color(hex: 0x52525B))
-                            Text(controller.ecoFps && snap.petActivityState == .idle ? L("15fps 节能", "15fps Eco") : L("30fps 流畅", "30fps Smooth"))
-                        }
-                        .font(.system(size: 11.5, design: .monospaced))
-                        .foregroundStyle(Color(hex: 0xE4E4E7))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color(hex: 0x0F1013).opacity(0.80))
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
-
-                        Spacer(minLength: 8)
-
-                        // Concise Pet Career & Life Capsule (Lv · Career Title · Bond / Mood / Focus · PawCoins)
-                        Button {
-                            selectedTab = .career
-                        } label: {
-                            HStack(spacing: 9) {
-                                HStack(spacing: 5) {
-                                    Text("Lv.\(life.level)")
-                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(Color(hex: 0x111214))
-                                        .padding(.horizontal, 5.5)
-                                        .padding(.vertical, 2)
-                                        .background(Color(hex: 0xF59E0B))
-                                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                                    Text(life.careerTitle)
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                        .foregroundStyle(Color(hex: 0xF4F4F5))
-                                        .lineLimit(1)
-                                }
-
-                                Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 14)
-
-                                roomLifeMicroStat(label: L("亲密", "Bond"), value: life.bond / 100.0, color: Color(hex: 0xF472B6))
-                                roomLifeMicroStat(label: L("心情", "Mood"), value: life.mood / 100.0, color: Color(hex: 0x10B981))
-                                roomLifeMicroStat(label: L("专注", "Focus"), value: life.focus / 100.0, color: Color(hex: 0x38BDF8))
-
-                                Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 14)
-
-                                HStack(spacing: 4) {
-                                    Image(systemName: "fish.fill")
-                                        .font(.system(size: 10.5))
-                                        .foregroundStyle(Color(hex: 0xFBBF24))
-                                    Text("\(life.pawCoins)")
-                                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
-                                        .foregroundStyle(Color(hex: 0xFDE68A))
-                                        .monospacedDigit()
-                                }
-                            }
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 5.5)
-                            .background(Color(hex: 0x0F1013).opacity(0.82))
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
-                            .pawInteractive(cornerRadius: 8, hoverOpacity: 0.12)
-                        }
-                        .buttonStyle(.plain)
-
-                        floatingRoomButton(L("周报", "Report"), active: false) {
-                            showWeeklyReportSheet = true
-                        }
-
-                        floatingRoomButton(L("纯净", "Zen"), active: purePetMode) {
-                            purePetMode.toggle()
-                        }
-
-                        Button {
-                            selectedTab = .hardware
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "chart.xyaxis.line")
-                                    .font(.system(size: 11))
-                                Text(L("硬件详情", "Hardware"))
-                                    .font(.system(size: 11.5, weight: .medium))
-                            }
-                            .foregroundStyle(Color(hex: 0xE4E4E7))
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .background(Color(hex: 0x0F1013).opacity(0.80))
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
-                            .pawInteractive(cornerRadius: 8, hoverOpacity: 0.14)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(16)
-
+                    heroRoomTopBar
                     Spacer()
-
-                    // Bottom Restrained Matte Interactive Control Bar + Compact Hardware HUD
-                    VStack(spacing: 8) {
-                        // Row 1: 4 Warm Themes + Weather + Sky + One-Click Pet Interactions
-                        HStack(spacing: 8) {
-                            // Unlocked Room Themes (supports all 6 themes as unlocked + quick shop shortcut)
-                            let unlockedThemes = RoomTheme.allCases.filter {
-                                life.unlockedThemeRawValues.contains($0.rawValue) || $0.unlockCost == 0
-                            }
-                            HStack(spacing: 2) {
-                                ForEach(unlockedThemes) { roomTheme in
-                                    let active = room.theme == roomTheme
-                                    roomFloatingSegmentPill(roomTheme.displayName, active: active) {
-                                        controller.selectOrPurchaseTheme(roomTheme)
-                                    }
-                                }
-                                if unlockedThemes.count < RoomTheme.allCases.count {
-                                    roomFloatingSegmentPill(L("+商店", "+Shop"), active: false) {
-                                        careerSubTab = .shopAndTheme
-                                        selectedTab = .career
-                                    }
-                                }
-                            }
-                            .padding(2.5)
-                            .background(Color.white.opacity(0.06))
-                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
-
-                            // Weather Quick Pills
-                            HStack(spacing: 2) {
-                                ForEach(RoomWeather.allCases) { w in
-                                    let active = room.weather == w
-                                    let shortTitle: String = switch w {
-                                    case .clear: L("晴", "Clear")
-                                    case .rain: L("雨", "Rain")
-                                    case .snow: L("雪", "Snow")
-                                    }
-                                    roomFloatingSegmentPill(shortTitle, active: active) {
-                                        controller.setRoomWeather(w)
-                                    }
-                                }
-                            }
-                            .padding(2.5)
-                            .background(Color.white.opacity(0.06))
-                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
-
-                            // Sky Quick Pills
-                            HStack(spacing: 2) {
-                                ForEach(RoomSkyMode.allCases) { sky in
-                                    let active = room.skyMode == sky
-                                    let shortTitle: String = switch sky {
-                                    case .auto: L("自动", "Auto")
-                                    case .morning: L("晨", "AM")
-                                    case .afternoon: L("午", "PM")
-                                    case .sunset: L("霞", "Dusk")
-                                    case .night: L("夜", "Night")
-                                    }
-                                    roomFloatingSegmentPill(shortTitle, active: active) {
-                                        controller.setRoomSkyMode(sky)
-                                    }
-                                }
-                            }
-                            .padding(2.5)
-                            .background(Color.white.opacity(0.06))
-                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
-
-                            Spacer(minLength: 4)
-
-                            // One-Click Interactive Actions
-                            floatingRoomActionPill(
-                                symbol: "cup.and.saucer.fill",
-                                title: room.theme == .matchaTea ? L("泡抹茶", "Matcha") : L("泡咖啡", "Coffee"),
-                                active: room.coffeeBrewingTicks > 0
-                            ) {
-                                controller.triggerBrewCoffee()
-                            }
-                            floatingRoomActionPill(symbol: "soccerball", title: L("扔球", "Ball"), active: false) {
-                                controller.triggerKickBall()
-                            }
-                            floatingRoomActionPill(symbol: "wand.and.stars", title: L("奇遇", "Event"), active: false) {
-                                controller.triggerRandomEventSurprise()
-                            }
-                            floatingRoomActionPill(symbol: "sparkles", title: L("换动作", "Action"), active: false) {
-                                controller.randomActionNonce += 1
-                            }
-                        }
-
-                        Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
-
-                        // Row 2: Compact Telemetry HUD + Minimal Interaction Hint
-                        HStack(spacing: 14) {
-                            HStack(spacing: 8) {
-                                Text(String(format: "%.1f W", snap.power.totalWatts))
-                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(.white)
-                                Text(L("今日 \(controller.todayCostFormatted)", "Today \(controller.todayCostFormatted)"))
-                                    .font(.system(size: 10.5, design: .monospaced))
-                                    .foregroundStyle(Color(hex: 0xA1A1AA))
-                            }
-
-                            HStack(spacing: 10) {
-                                hudMiniBar(label: "MEM", value: memRatio, color: Color(hex: 0x3B82F6), text: String(format: "%.1f/%dG", usedMemGB, totalMemGB))
-                                    .frame(width: 134)
-                                hudMiniBar(label: "C/G", value: snap.cpu.totalPercent / 100.0, color: Color(hex: 0x10B981), text: String(format: "%.0f%%·%.0f%%", snap.cpu.totalPercent, snap.gpu.utilizationPercent))
-                                    .frame(width: 126)
-                            }
-
-                            if snap.media.isPlaying {
-                                hudPill("\(snap.media.kind == .music ? L("播放", "Playing") : L("视频", "Video")) · \(snap.media.appName)")
-                            } else if let topAI = snap.activeAIApps.first {
-                                hudPill("\(topAI.displayName) · \(ByteFormatter.formatBytes(topAI.memoryBytes))")
-                            }
-
-                            Spacer(minLength: 4)
-
-                            Button {
-                                showQuickFocusSheet = true
-                            } label: {
-                                HStack(spacing: 5) {
-                                    if let ico = ShopPixelAssetCache.guardianIconImage(
-                                        for: (controller.pomodoro.isFocusingActive || controller.isPetBreakSleeping) ? "pomodoro" : (controller.guardianConfig.ambientSound != .off ? "sound" : "shield")
-                                    ) {
-                                        Image(nsImage: ico)
-                                            .interpolation(.none)
-                                            .resizable()
-                                            .frame(width: 13, height: 13)
-                                    }
-                                    Text(
-                                        controller.isPetBreakSleeping
-                                            ? L("小憩 💤 \(controller.pomodoro.formattedRemaining)", "Nap 💤 \(controller.pomodoro.formattedRemaining)")
-                                            : (controller.pomodoro.isFocusingActive
-                                                ? L("专注 \(controller.pomodoro.formattedRemaining)", "Focus \(controller.pomodoro.formattedRemaining)")
-                                                : (controller.guardianConfig.ambientSound != .off ? controller.guardianConfig.ambientSound.displayName : L("守护专注", "Focus")))
-                                    )
-                                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(
-                                        controller.isPetBreakSleeping
-                                            ? Color(hex: 0x86EFAC)
-                                            : (controller.pomodoro.isFocusingActive ? Color(hex: 0xFCD34D) : Color(hex: 0xE4E4E7))
-                                    )
-                                    .monospacedDigit()
-                                }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3.5)
-                                .background(Color.white.opacity(0.08))
-                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.14), lineWidth: 1))
-                                .pawInteractive(cornerRadius: 6, hoverOpacity: 0.14)
-                            }
-                            .buttonStyle(.plain)
-
-                            Text(String(format: "%.0f°C · %d RPM", snap.thermal.socCelsius, snap.thermal.fanRpm))
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(Color(hex: 0xD4D4D8))
-                                .lineLimit(1)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(Color(hex: 0x101115).opacity(0.86))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
-                    .padding(16)
+                    heroRoomBottomDock
                 }
             } else if selectedTab == .room {
                 VStack {
@@ -610,6 +297,344 @@ private struct MainControlWindowActiveContent: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
+    }
+
+    private var heroRoomCanvas: some View {
+        let snap = controller.snapshot
+        let room = controller.petLife.room
+        return CyberRoomSpriteView(
+            snapshot: snap,
+            genome: controller.genome,
+            roomState: room,
+            pinnedBadgeIds: controller.petLife.pinnedBadgeIds,
+            nightMode: controller.nightMode,
+            ecoFps: controller.ecoFps,
+            burnInShift: controller.burnInShift,
+            randomActionNonce: controller.randomActionNonce,
+            coffeeActionNonce: controller.coffeeActionNonce,
+            ballActionNonce: controller.ballActionNonce,
+            randomEventActionNonce: controller.randomEventActionNonce,
+            fillContainer: true,
+            forceHeadphones: controller.shouldPetWearHeadphones,
+            forceSleep: controller.isPetBreakSleeping,
+            isVisible: selectedTab == .room,
+            onNarrativeChanged: { narrative in
+                Task { @MainActor in
+                    controller.currentNarrative = narrative
+                }
+            },
+            onPropInteracted: { prop in
+                Task { @MainActor in
+                    controller.handleRoomPropInteraction(prop)
+                    if prop == .badgeWall {
+                        careerSubTab = .badgeWall
+                        selectedTab = .career
+                    }
+                }
+            },
+            onPetPetted: {
+                Task { @MainActor in
+                    controller.handlePetPetted()
+                }
+            },
+            onPetDropped: { zone in
+                Task { @MainActor in
+                    controller.handlePetDropped(zone)
+                }
+            },
+            onRandomEventInteracted: { kind in
+                Task { @MainActor in
+                    controller.handleRandomEventInteraction(kind)
+                }
+            }
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(hex: 0x0D0E11))
+    }
+
+    private var heroRoomTopBar: some View {
+        let snap = controller.snapshot
+        let life = controller.petLife
+        let fpsLabel = (controller.ecoFps && snap.petActivityState == .idle)
+            ? L("15fps 节能", "15fps Eco")
+            : L("30fps 流畅", "30fps Smooth")
+
+        return HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(snap.petActivityState == .overheatOrMemAlert ? theme.accentRed : Color(hex: 0x10B981))
+                    .frame(width: 6, height: 6)
+                Text("\(snap.hostName) · \(controller.refreshIntervalSeconds)s")
+                Text("/").foregroundStyle(Color(hex: 0x52525B))
+                Text(fpsLabel)
+            }
+            .font(.system(size: 11.5, design: .monospaced))
+            .foregroundStyle(Color(hex: 0xE4E4E7))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color(hex: 0x0F1013).opacity(0.80))
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+            Spacer(minLength: 8)
+
+            Button {
+                selectedTab = .career
+            } label: {
+                HStack(spacing: 9) {
+                    HStack(spacing: 5) {
+                        Text("Lv.\(life.level)")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundStyle(Color(hex: 0x111214))
+                            .padding(.horizontal, 5.5)
+                            .padding(.vertical, 2)
+                            .background(Color(hex: 0xF59E0B))
+                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        Text(life.careerTitle)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(Color(hex: 0xF4F4F5))
+                            .lineLimit(1)
+                    }
+
+                    Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 14)
+
+                    roomLifeMicroStat(label: L("亲密", "Bond"), value: life.bond / 100.0, color: Color(hex: 0xF472B6))
+                    roomLifeMicroStat(label: L("心情", "Mood"), value: life.mood / 100.0, color: Color(hex: 0x10B981))
+                    roomLifeMicroStat(label: L("专注", "Focus"), value: life.focus / 100.0, color: Color(hex: 0x38BDF8))
+
+                    Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 14)
+
+                    HStack(spacing: 4) {
+                        Image(systemName: "fish.fill")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Color(hex: 0xFBBF24))
+                        Text("\(life.pawCoins)")
+                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Color(hex: 0xFDE68A))
+                            .monospacedDigit()
+                    }
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 5.5)
+                .background(Color(hex: 0x0F1013).opacity(0.82))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                .pawInteractive(cornerRadius: 8, hoverOpacity: 0.12)
+            }
+            .buttonStyle(.plain)
+
+            floatingRoomButton(L("周报", "Report"), active: false) {
+                showWeeklyReportSheet = true
+            }
+
+            floatingRoomButton(L("纯净", "Zen"), active: purePetMode) {
+                purePetMode.toggle()
+            }
+
+            Button {
+                selectedTab = .hardware
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "chart.xyaxis.line")
+                        .font(.system(size: 11))
+                    Text(L("硬件详情", "Hardware"))
+                        .font(.system(size: 11.5, weight: .medium))
+                }
+                .foregroundStyle(Color(hex: 0xE4E4E7))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(Color(hex: 0x0F1013).opacity(0.80))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                .pawInteractive(cornerRadius: 8, hoverOpacity: 0.14)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+    }
+
+    private var heroRoomBottomDock: some View {
+        let snap = controller.snapshot
+        let life = controller.petLife
+        let room = life.room
+        let totalMem = max(1.0, Double(snap.memory.totalBytes))
+        let totalMemGB = Int(round(totalMem / 1_073_741_824.0))
+        let usedMemGB = Double(snap.memory.usedBytes) / 1_073_741_824.0
+        let memRatio = Double(snap.memory.usedBytes) / totalMem
+        let unlockedThemes = RoomTheme.allCases.filter {
+            life.unlockedThemeRawValues.contains($0.rawValue) || $0.unlockCost == 0
+        }
+        let drinkTitle = room.theme == .matchaTea ? L("泡抹茶", "Matcha") : L("泡咖啡", "Coffee")
+
+        return VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                HStack(spacing: 2) {
+                    ForEach(unlockedThemes) { roomTheme in
+                        roomFloatingSegmentPill(roomTheme.displayName, active: room.theme == roomTheme) {
+                            controller.selectOrPurchaseTheme(roomTheme)
+                        }
+                    }
+                    if unlockedThemes.count < RoomTheme.allCases.count {
+                        roomFloatingSegmentPill(L("+商店", "+Shop"), active: false) {
+                            careerSubTab = .shopAndTheme
+                            selectedTab = .career
+                        }
+                    }
+                }
+                .padding(2.5)
+                .background(Color.white.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
+
+                HStack(spacing: 2) {
+                    ForEach(RoomWeather.allCases) { w in
+                        roomFloatingSegmentPill(weatherShortTitle(w), active: room.weather == w) {
+                            controller.setRoomWeather(w)
+                        }
+                    }
+                }
+                .padding(2.5)
+                .background(Color.white.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
+
+                HStack(spacing: 2) {
+                    ForEach(RoomSkyMode.allCases) { sky in
+                        roomFloatingSegmentPill(skyShortTitle(sky), active: room.skyMode == sky) {
+                            controller.setRoomSkyMode(sky)
+                        }
+                    }
+                }
+                .padding(2.5)
+                .background(Color.white.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.white.opacity(0.10), lineWidth: 1))
+
+                Spacer(minLength: 4)
+
+                floatingRoomActionPill(symbol: "cup.and.saucer.fill", title: drinkTitle, active: room.coffeeBrewingTicks > 0) {
+                    controller.triggerBrewCoffee()
+                }
+                floatingRoomActionPill(symbol: "soccerball", title: L("扔球", "Ball"), active: false) {
+                    controller.triggerKickBall()
+                }
+                floatingRoomActionPill(symbol: "wand.and.stars", title: L("奇遇", "Event"), active: false) {
+                    controller.triggerRandomEventSurprise()
+                }
+                floatingRoomActionPill(symbol: "sparkles", title: L("换动作", "Action"), active: false) {
+                    controller.randomActionNonce += 1
+                }
+            }
+
+            Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+
+            HStack(spacing: 14) {
+                HStack(spacing: 8) {
+                    Text(String(format: "%.1f W", snap.power.totalWatts))
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.white)
+                    Text(L("今日 \(controller.todayCostFormatted)", "Today \(controller.todayCostFormatted)"))
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(Color(hex: 0xA1A1AA))
+                }
+
+                HStack(spacing: 10) {
+                    hudMiniBar(label: "MEM", value: memRatio, color: Color(hex: 0x3B82F6), text: String(format: "%.1f/%dG", usedMemGB, totalMemGB))
+                        .frame(width: 134)
+                    hudMiniBar(label: "C/G", value: snap.cpu.totalPercent / 100.0, color: Color(hex: 0x10B981), text: String(format: "%.0f%%·%.0f%%", snap.cpu.totalPercent, snap.gpu.utilizationPercent))
+                        .frame(width: 126)
+                }
+
+                if snap.media.isPlaying {
+                    let mediaPrefix = snap.media.kind == .music ? L("播放", "Playing") : L("视频", "Video")
+                    hudPill("\(mediaPrefix) · \(snap.media.appName)")
+                } else if let topAI = snap.activeAIApps.first {
+                    hudPill("\(topAI.displayName) · \(ByteFormatter.formatBytes(topAI.memoryBytes))")
+                }
+
+                Spacer(minLength: 4)
+
+                heroRoomFocusQuickButton
+
+                Text(String(format: "%.0f°C · %d RPM", snap.thermal.socCelsius, snap.thermal.fanRpm))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Color(hex: 0xD4D4D8))
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color(hex: 0x101115).opacity(0.86))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
+        .padding(16)
+    }
+
+    private func weatherShortTitle(_ w: RoomWeather) -> String {
+        switch w {
+        case .clear: return L("晴", "Clear")
+        case .rain: return L("雨", "Rain")
+        case .snow: return L("雪", "Snow")
+        }
+    }
+
+    private func skyShortTitle(_ sky: RoomSkyMode) -> String {
+        switch sky {
+        case .auto: return L("自动", "Auto")
+        case .morning: return L("晨", "AM")
+        case .afternoon: return L("午", "PM")
+        case .sunset: return L("霞", "Dusk")
+        case .night: return L("夜", "Night")
+        }
+    }
+
+    private var heroRoomFocusQuickButton: some View {
+        let iconKey: String = {
+            if controller.pomodoro.isFocusingActive || controller.isPetBreakSleeping { return "pomodoro" }
+            if controller.guardianConfig.ambientSound != .off { return "sound" }
+            return "shield"
+        }()
+        let labelText: String = {
+            if controller.isPetBreakSleeping {
+                return L("小憩 💤 \(controller.pomodoro.formattedRemaining)", "Nap 💤 \(controller.pomodoro.formattedRemaining)")
+            }
+            if controller.pomodoro.isFocusingActive {
+                return L("专注 \(controller.pomodoro.formattedRemaining)", "Focus \(controller.pomodoro.formattedRemaining)")
+            }
+            if controller.guardianConfig.ambientSound != .off {
+                return controller.guardianConfig.ambientSound.displayName
+            }
+            return L("守护专注", "Focus")
+        }()
+        let fgColor: Color = {
+            if controller.isPetBreakSleeping { return Color(hex: 0x86EFAC) }
+            if controller.pomodoro.isFocusingActive { return Color(hex: 0xFCD34D) }
+            return Color(hex: 0xE4E4E7)
+        }()
+
+        return Button {
+            showQuickFocusSheet = true
+        } label: {
+            HStack(spacing: 5) {
+                if let ico = ShopPixelAssetCache.guardianIconImage(for: iconKey) {
+                    Image(nsImage: ico)
+                        .interpolation(.none)
+                        .resizable()
+                        .frame(width: 13, height: 13)
+                }
+                Text(labelText)
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(fgColor)
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(Color.white.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.14), lineWidth: 1))
+            .pawInteractive(cornerRadius: 6, hoverOpacity: 0.14)
+        }
+        .buttonStyle(.plain)
     }
 
     private func roomLifeMicroStat(label: String, value: Double, color: Color) -> some View {
