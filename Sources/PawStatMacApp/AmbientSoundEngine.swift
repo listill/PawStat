@@ -294,7 +294,7 @@ final class AmbientSoundEngine {
             }
 
             let stateRef = dspState
-            let node = AVAudioSourceNode(format: format) { _, _, frameCount, audioBufferList -> OSStatus in
+            let node = AVAudioSourceNode(format: format) { @Sendable _, _, frameCount, audioBufferList -> OSStatus in
                 stateRef.render(
                     sampleRate: sampleRate,
                     frameCount: Int(frameCount),

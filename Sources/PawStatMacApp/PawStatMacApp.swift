@@ -2211,7 +2211,7 @@ enum PopoverQuickUtilityLauncher {
         guard FileManager.default.fileExists(atPath: path) else { return }
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
-        NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in }
+        NSWorkspace.shared.openApplication(at: url, configuration: config, completionHandler: nil)
     }
 }
 
